@@ -15,6 +15,7 @@ Subscriber data is never exported.
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -35,6 +36,18 @@ SAMPLE_POSTCODES = {
     "mid-ulster": "BT80 8DT",
     "newry-mourne-down": "BT34 1DQ",
 }
+
+
+def _round_coords(obj, places: int = 5):
+    if isinstance(obj, float):
+        return round(obj, places)
+    if isinstance(obj, list):
+        return [_round_coords(v, places) for v in obj]
+    if isinstance(obj, dict):
+        return {
+            k: _round_coords(v, places) if k in ("coordinates", "geometry", "features") else v for k, v in obj.items()
+        }
+    return obj
 
 
 def _write(path: Path, obj) -> None:
@@ -69,9 +82,9 @@ def run(out: Path) -> dict:
     _write(out / "corrections.json", queries.corrections())
     _write(out / "map.geojson", queries.map_geojson())
     for kind in ("councils", "deas", "assembly"):
-        dst = out / "boundaries" / f"{kind}.geojson"
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(geo.boundaries_path(kind), dst)
+        # Five decimal places is about a metre: plenty for boundaries, and less than half the download.
+        fc = json.loads(geo.boundaries_path(kind).read_text(encoding="utf-8"))
+        _write(out / "boundaries" / f"{kind}.geojson", _round_coords(fc))
     # Town and village centres (tidied names), so the static site can name your area
     _write(out / "places.json", geo.place_centres())
 

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/Layout'
 import { Avatar, ErrorBox, ItemRow, RowSkeleton, SectionHead, useAsync, useTitle } from '../components/ui'
-import { MiniMap } from '../components/MiniMap'
 import { POSTCODE_RE, listItems, lookupArea, normalisePostcode, rememberArea, rememberedArea } from '../lib/api'
 import type { Area as AreaT, Item, ItemType, Person } from '../lib/types'
+
+// The map library is big: load it beside the page, not before it.
+const MiniMap = lazy(() => import('../components/MiniMap').then((m) => ({ default: m.MiniMap })))
 
 export default function Area() {
   const [params, setParams] = useSearchParams()
@@ -12,14 +14,31 @@ export default function Area() {
   const postcode = params.get('postcode') || rememberedArea()?.postcode || ''
   const area = useAsync(() => (postcode ? lookupArea(postcode) : Promise.reject(new Error('none'))), [postcode])
   useEffect(() => { if (area.data) rememberArea(area.data) }, [area.data])
-  useTitle(area.data ? `Your area: ${area.data.place_name}` : 'Your area')
+  // Your own postcode again: draw the saved copy straight away, then swap in the fresh lookup.
+  const saved = rememberedArea()
+  const shown = area.data || (saved && normalisePostcode(saved.postcode || '') === normalisePostcode(postcode) ? saved : undefined)
+  useTitle(shown ? `Your area: ${shown.place_name}` : 'Your area')
 
   if (!postcode || (area.error && area.error.message === 'none')) return <AskPostcode onDone={(pc) => setParams({ postcode: pc })} />
   return (
     <Page>
-      {area.loading && <section className="section"><div className="wrap stack gap-16"><div className="skeleton" style={{ height: 120, maxWidth: 600 }} /><RowSkeleton n={3} /></div></section>}
-      {area.error && <section className="section"><div className="wrap narrow stack gap-16"><ErrorBox error={area.error} /><AskPostcode inline onDone={(pc) => nav(`/area?postcode=${encodeURIComponent(pc)}`)} /></div></section>}
-      {area.data && <AreaBody a={area.data} />}
+      {area.loading && !shown && (
+        <section className="section" aria-busy="true" style={{ paddingTop: 24 }}>
+          <div className="wrap row" style={{ gap: '32px 56px', alignItems: 'stretch' }}>
+            <div className="stack gap-16" style={{ flex: '1 1 480px', minWidth: 0 }}>
+              <p style={{ fontWeight: 700 }}>{normalisePostcode(postcode)}</p>
+              <div className="skeleton" style={{ height: 84, maxWidth: 460 }} />
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
+                {[0, 1, 2, 3].map((k) => <div key={k} className="skeleton" style={{ height: 64 }} />)}
+              </div>
+            </div>
+            <div className="skeleton" style={{ flex: '1 1 420px', minHeight: 400, borderRadius: 32 }} />
+          </div>
+          <div className="wrap" style={{ marginTop: 48 }}><RowSkeleton n={3} /></div>
+        </section>
+      )}
+      {area.error && !shown && <section className="section"><div className="wrap narrow stack gap-16"><ErrorBox error={area.error} /><AskPostcode inline onDone={(pc) => nav(`/area?postcode=${encodeURIComponent(pc)}`)} /></div></section>}
+      {shown && <AreaBody a={shown} />}
     </Page>
   )
 }
@@ -105,7 +124,9 @@ function AreaBody({ a }: { a: AreaT }) {
             </dl>
           </div>
           <div style={{ flex: '1 1 420px', minWidth: 0, position: 'relative', minHeight: 400, borderRadius: 32, overflow: 'hidden', border: '1px solid var(--line-2)' }}>
-            <MiniMap center={[a.lng, a.lat]} dea={a.dea?.name} items={mapPins.data?.items || []} />
+            <Suspense fallback={<div className="skeleton" style={{ position: 'absolute', inset: 0, borderRadius: 0 }} />}>
+              <MiniMap center={[a.lng, a.lat]} dea={a.dea?.name} items={mapPins.data?.items || []} />
+            </Suspense>
             <Link to={`/map?near=${a.lat},${a.lng}`} className="btn" style={{ position: 'absolute', left: 20, bottom: 20, zIndex: 3 }}>Open the map</Link>
           </div>
         </div>

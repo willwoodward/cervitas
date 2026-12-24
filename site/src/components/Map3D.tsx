@@ -37,13 +37,18 @@ function contours() {
 export interface Map3DHandle { zoom: (f: number) => void; home: () => void }
 
 /** A 3D model of Northern Ireland: council shapes as a solid slab, notices as towers. */
-export default function Map3D({ items, sel, onPick, councils, handle }: {
+/** inset: how much of the canvas the page's own panel covers (left on wide screens, bottom on phones). */
+export default function Map3D({ items, sel, onPick, councils, handle, inset = { left: 0, bottom: 0 } }: {
   items: Item[]; sel: string | null; onPick: (id: string) => void; councils: boolean; handle?: React.MutableRefObject<Map3DHandle | null>
+  inset?: { left: number; bottom: number }
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const api = useRef<{ setItems: (i: Item[], sel: string | null) => void; setCouncils: (on: boolean) => void } | null>(null)
   const pickRef = useRef(onPick)
   pickRef.current = onPick
+  const insetRef = useRef(inset)
+  insetRef.current = inset
+  const resize = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const canvas = ref.current
@@ -217,10 +222,13 @@ export default function Map3D({ items, sel, onPick, councils, handle }: {
       W = w; H = h
       renderer.setSize(w, h, false)
       cam.aspect = w / h
-      const pad = w >= 760 ? 440 : 0
-      cam.setViewOffset(w, h, -pad / 2, w >= 760 ? 0 : 60, w, h); cam.updateProjectionMatrix()
-      HOME.dist = Math.max(120 / ((w - pad - 40) / h), 90) / (2 * Math.tan((16 * Math.PI) / 180))
-      if (!towers.length) { goal.dist = now.dist = HOME.dist }
+      // Centre NI in the part of the canvas the panel leaves visible, and size it to fit there.
+      const left = Math.min(insetRef.current.left, w * 0.6), bottom = Math.min(insetRef.current.bottom, h * 0.6)
+      cam.setViewOffset(w, h, -left / 2, bottom / 2, w, h); cam.updateProjectionMatrix()
+      const vw = Math.max(w - left - 32, 80), vh = Math.max(h - bottom - 24, 80)
+      const fresh = goal.dist === HOME.dist
+      HOME.dist = (Math.max((120 * vh) / vw, 90) * (h / vh)) / (2 * Math.tan((16 * Math.PI) / 180))
+      if (!towers.length || fresh) { goal.dist = now.dist = HOME.dist }
       level = -99; cluster(); ask()
     }
 
@@ -289,6 +297,7 @@ export default function Map3D({ items, sel, onPick, councils, handle }: {
     const ev = { contextmenu: ctx, pointerdown: pd, pointermove: pm, pointerup: pu, pointercancel: pu, wheel: wh, keydown: kd } as const
     for (const [n, fn] of Object.entries(ev)) canvas.addEventListener(n, fn as EventListener, { passive: false })
     const ro = new ResizeObserver(size); ro.observe(canvas)
+    resize.current = size
 
     api.current = {
       setItems: (i, s) => {
@@ -314,6 +323,8 @@ export default function Map3D({ items, sel, onPick, councils, handle }: {
 
   useEffect(() => { api.current?.setItems(items, sel) }, [items, sel])
   useEffect(() => { api.current?.setCouncils(councils) }, [councils])
+
+  useEffect(() => { resize.current?.() }, [inset.left, inset.bottom])
 
   return (
     <canvas ref={ref} tabIndex={0} role="img" aria-label="3D map of Northern Ireland. Drag to move it, right-drag or Shift-drag to turn it, or use the arrow keys (Shift to turn). The same notices are in the list."

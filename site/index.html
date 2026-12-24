@@ -8,11 +8,34 @@
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&display=swap" />
+    <!-- Fonts load without holding up the first paint (text shows in a fallback font for a moment). -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&display=swap" /></noscript>
+    <style>
+      /* First paint, before the app's code arrives: the header and a placeholder. React replaces it. */
+      body { margin: 0; background: #FAFAF7; color: #0F172A; font-family: 'Atkinson Hyperlegible Next', Verdana, sans-serif; }
+      .boot-band { height: 6px; background: #2257D6; }
+      .boot-hdr { box-sizing: border-box; padding: 20px clamp(16px, 4vw, 56px); }
+      .boot-hdr div { max-width: 1328px; margin: 0 auto; display: flex; align-items: center; gap: 11px; min-height: 48px;
+        font: 700 23px 'Bricolage Grotesque', Verdana, sans-serif; letter-spacing: -0.02em; }
+      .boot-main { box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 56px); }
+      .boot-main i { display: block; border-radius: 20px; margin-bottom: 16px; background: linear-gradient(90deg, #eef0ec 0, #f7f8f5 50%, #eef0ec 100%);
+        background-size: 200% 100%; animation: boot 1.4s infinite; }
+      @keyframes boot { to { background-position: -200% 0; } }
+      @media (prefers-reduced-motion: reduce) { .boot-main i { animation: none; } }
+    </style>
     <title>Cervitas NI: know what’s happening where you live</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-band"></div>
+      <div class="boot-hdr"><div><img src="%BASE_URL%favicon.svg" width="38" height="38" alt="" />Cervitas NI</div></div>
+      <div class="boot-main" aria-busy="true">
+        <i style="height: 64px; max-width: 520px"></i>
+        <i style="height: 22px; max-width: 680px"></i>
+        <i style="height: 240px; margin-top: 32px"></i>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

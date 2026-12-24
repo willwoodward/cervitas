@@ -142,6 +142,12 @@ export const getStats = () => (LIVE ? live<Stats>('/api/stats') : getJSON<Stats>
 export const getCouncils = () => (LIVE ? live<CouncilSummary[]>('/api/councils') : getJSON<CouncilSummary[]>(`${DATA}/councils.json`))
 export const getCouncil = (slug: string) =>
   LIVE ? live<CouncilDetail>(`/api/councils/${slug}`) : getJSON<CouncilDetail>(`${DATA}/councils/${slug}.json`)
+/** Static site: fetch the data behind the main pages in the background, so they open with it ready. */
+export function warmData() {
+  if (LIVE) return
+  for (const u of ['councils.json', 'topics.json', 'items/consultation.json', 'items/funding.json', 'boundaries/councils.geojson'])
+    getJSON(`${DATA}/${u}`).catch(() => {})
+}
 export const getTopics = () => (LIVE ? live<Topic[]>('/api/topics') : getJSON<Topic[]>(`${DATA}/topics.json`))
 export const getSources = () => (LIVE ? live<SourceInfo[]>('/api/sources') : getJSON<SourceInfo[]>(`${DATA}/sources.json`))
 export const getCorrections = () => (LIVE ? live<Correction[]>('/api/corrections') : getJSON<Correction[]>(`${DATA}/corrections.json`))

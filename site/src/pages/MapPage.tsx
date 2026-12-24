@@ -4,7 +4,7 @@ import { Header } from '../components/Layout'
 import { Pill, TypeIcon, useAsync, useTitle } from '../components/ui'
 import { ALL_TYPES, mapItems } from '../lib/api'
 import { TYPE_META, date, dateRange, itemHref, present } from '../lib/format'
-import { addCouncilLines, addIcons, maplibregl, newMap, toFC } from '../lib/map'
+import { NI_BOUNDS, addCouncilLines, addIcons, maplibregl, newMap, toFC } from '../lib/map'
 import type { Item, ItemType } from '../lib/types'
 import type { Map3DHandle } from '../components/Map3D'
 
@@ -40,6 +40,10 @@ export default function MapPage() {
   const [hot, setHot] = useState<string | null>(null)
   const [selId, setSelId] = useState<string | null>(params.get('id'))
   const [sheet, setSheet] = useState(false)
+  const [more, setMore] = useState(false) // phones: filters folded away so the map stays visible
+  const panel = useRef<HTMLElement>(null)
+  const [inset, setInset] = useState({ left: 0, bottom: 0 })
+  const framed = useRef(false)
   const [three, setThree] = useState(params.get('view') === '3d' && can3d)
   const m3 = useRef<Map3DHandle | null>(null)
 
@@ -62,8 +66,10 @@ export default function MapPage() {
     if (!el.current) return
     const map = newMap(el.current)
     mapRef.current = map
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
-    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 13 } }), 'bottom-right')
+    // On phones the panel sits along the bottom, so the controls go top right where they can be reached.
+    const corner = window.innerWidth <= 800 ? 'top-right' : 'bottom-right'
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), corner)
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 13 } }), corner)
     map.on('load', async () => {
       addIcons(map)
       await addCouncilLines(map, true)
@@ -89,12 +95,35 @@ export default function MapPage() {
         map.on('mouseleave', l, () => { map.getCanvas().style.cursor = '' })
       }
       const near = params.get('near')?.split(',').map(Number)
-      if (near && near.length === 2 && near.every(Number.isFinite)) map.jumpTo({ center: [near[1], near[0]], zoom: 12.5 })
+      if (near && near.length === 2 && near.every(Number.isFinite)) { framed.current = true; map.jumpTo({ center: [near[1], near[0]], zoom: 12.5 }) }
       setReady(true)
     })
     return () => map.remove()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // ---- keep track of how much of the map the panel covers (left on wide screens, bottom on phones)
+  useEffect(() => {
+    const p = panel.current
+    if (!p) return
+    const measure = () => {
+      const shell = p.parentElement!.getBoundingClientRect(), r = p.getBoundingClientRect()
+      const wide = window.innerWidth > 800
+      setInset({ left: wide ? Math.round(r.right - shell.left) : 0, bottom: wide ? 0 : Math.round(shell.bottom - r.top) })
+    }
+    measure()
+    const ro = new ResizeObserver(measure); ro.observe(p); ro.observe(p.parentElement!)
+    return () => ro.disconnect()
+  }, [])
+
+  // Frame Northern Ireland in the visible part of the map, once, unless a link asked for a place or notice.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || framed.current || selId) return
+    if (!inset.left && !inset.bottom) return
+    framed.current = true
+    map.fitBounds(NI_BOUNDS, { padding: { top: 24, right: 24, left: 24 + inset.left, bottom: 24 + inset.bottom }, duration: 0 })
+  }, [ready, inset, selId])
 
   // ---- data -> map
   useEffect(() => {
@@ -127,7 +156,8 @@ export default function MapPage() {
     const map = mapRef.current
     if (!ready || !map || !sel?.location) return
     const z = Math.max(map.getZoom(), 13)
-    map.easeTo({ center: [sel.location.lng, sel.location.lat], zoom: z, offset: window.innerWidth > 800 ? [-120, 0] : [0, 80] })
+    // Wide screens: the details card is on the right. Phones: it covers the top, the panel the bottom.
+    map.easeTo({ center: [sel.location.lng, sel.location.lat], zoom: z, offset: window.innerWidth > 800 ? [(inset.left - 440) / 2, 0] : [0, 40] })
     const p = new URLSearchParams(params); p.set('id', sel.id); setParams(p, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel?.id, ready])
@@ -166,7 +196,7 @@ export default function MapPage() {
         <h1 className="sr-only">Map of Northern Ireland</h1>
         <div className="map-shell">
           <div ref={el} style={{ position: 'absolute', inset: 0 }} />
-          {three && <Suspense fallback={null}><Map3D items={filtered} sel={selId} onPick={setSelId} councils={lines} handle={m3} /></Suspense>}
+          {three && <Suspense fallback={null}><Map3D items={filtered} sel={selId} onPick={setSelId} councils={lines} handle={m3} inset={inset} /></Suspense>}
           {three && <p className="map3d-tip" aria-hidden="true">Drag to move · Right-drag or Shift-drag to turn · Scroll to zoom</p>}
           {three && (
             <div className="map3d-ctl" role="group" aria-label="3D map controls">
@@ -175,9 +205,14 @@ export default function MapPage() {
               <button type="button" aria-label="Reset view" onClick={() => m3.current?.home()}>⟲</button>
             </div>
           )}
-          <section aria-label="Find notices" className="map-panel">
+          <section ref={panel} aria-label="Find notices" className={`map-panel${more ? ' open' : ''}`}>
             <div><label className="lbl" htmlFor="mq">Search the map</label>
               <input id="mq" className="input" type="search" placeholder="A town, road or topic" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <div className="show-mobile mp-bar">
+              <button type="button" className="btn ghost" aria-expanded={more} aria-controls="map-filters" onClick={() => setMore(!more)}>{more ? 'Hide filters' : 'Filters'}</button>
+              <button type="button" className="btn" onClick={() => setSheet(true)}>{status.replace(' on the map', '').replace(' in view', '')}: list</button>
+            </div>
+            <div id="map-filters" className="mp-more">
             {can3d && (
               <div role="group" aria-label="Map view" className="seg" style={{ alignSelf: 'flex-start' }}>
                 {([[false, 'Flat map'], [true, '3D map']] as const).map(([v, label]) => (
@@ -189,7 +224,7 @@ export default function MapPage() {
             <div role="group" aria-label="When" className="seg" style={{ alignSelf: 'flex-start' }}>
               {WHEN.map(([id, label]) => <button key={id} type="button" aria-pressed={when === id} onClick={() => setWhen(id)} style={{ minHeight: 40, padding: '0 12px', fontSize: 15 }}>{label}</button>)}
             </div>
-            <div role="group" aria-label="Types" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            <div role="group" aria-label="Types" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
               {available.map((t) => (
                 <button key={t} type="button" className="type-toggle" aria-pressed={types.has(t)} onClick={() => toggle(t)}>
                   <TypeIcon kind={t} size={30} /><span style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>{TYPE_META[t].plural}</span><span className="muted" style={{ fontSize: 13 }}>{counts[t] || 0}</span>
@@ -197,11 +232,11 @@ export default function MapPage() {
               ))}
             </div>
             <label className="check small" style={{ minHeight: 32 }}><input type="checkbox" checked={lines} onChange={(e) => setLines(e.target.checked)} />Council boundaries</label>
+            </div>
             <div className="hide-mobile stack gap-8" style={{ flex: 1, minHeight: 0 }}>
               <h2 role="status" style={{ fontSize: 18 }}>{status}</h2>
               {list}
             </div>
-            <button type="button" className="btn show-mobile" onClick={() => setSheet(true)}>{status}: show list</button>
           </section>
           {sheet && (
             <section aria-label="Notices in view" className="map-detail" style={{ zIndex: 7 }}>
