@@ -39,9 +39,11 @@ USER_AGENT = os.getenv(
 )
 HTTP_TIMEOUT = float(os.getenv("CERVITAS_HTTP_TIMEOUT", "40"))
 
-# LLM enrichment (optional). Uses the Anthropic SDK's default credential resolution.
+# LLM enrichment (optional). OpenAI when OPENAI_API_KEY is set, otherwise Claude (ANTHROPIC_API_KEY or
+# an `ant auth login` profile). With neither, items keep the source's own summary.
 LLM_ENABLED = os.getenv("CERVITAS_LLM", "auto")  # auto | on | off
-LLM_MODEL = os.getenv("CERVITAS_LLM_MODEL", "claude-opus-5-6")
+LLM_PROVIDER = os.getenv("CERVITAS_LLM_PROVIDER") or ("openai" if os.getenv("OPENAI_API_KEY") else "anthropic")
+LLM_MODEL = os.getenv("CERVITAS_LLM_MODEL") or ("gpt-6-luna" if LLM_PROVIDER == "openai" else "claude-opus-5-6")
 
 # Email
 # file (writes .eml + .html to data/outbox) | smtp | resend. "auto" picks resend/smtp when configured.

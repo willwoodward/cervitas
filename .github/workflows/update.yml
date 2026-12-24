@@ -68,7 +68,9 @@ jobs:
         if: steps.restore.outputs.fresh == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.ingest)
         working-directory: backend
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: plain-English summaries
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} # optional: plain-English summaries (gpt-6-luna)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional alternative: summaries with Claude
+          CERVITAS_LLM_MODEL: ${{ vars.CERVITAS_LLM_MODEL }} # optional: override the model
         run: |
           uv run cervitas ingest
           uv run cervitas relocate

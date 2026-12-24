@@ -29,7 +29,8 @@ VITE_API_URL=http://localhost:8000 npm run dev
 Without `VITE_API_URL` the site runs in **static mode** and reads JSON from `site/public/data`
 (`uv run cervitas export` writes it). That’s how GitHub Pages runs it. Sign-ups and forms need the API.
 
-Plain-English summaries with Claude are optional:
+Plain-English summaries are optional. Set `OPENAI_API_KEY` to write them with OpenAI's `gpt-6-luna`
+(change the model with `CERVITAS_LLM_MODEL`). Without it, Claude is used if you're signed in:
 `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`.
 The default model is `claude-opus-5-6`, which needs 30-day data retention on your Anthropic organisation.
 
@@ -58,7 +59,9 @@ Ways to try it:
    then exports, builds and deploys. After that it runs once a day at 05:17 UTC. You can also start it by hand
    from **Actions → Update data and deploy site**. A push to `main` only rebuilds the site from the saved data. The SQLite database is kept on a `data` branch, with subscriber and contact details stripped
    (`backend/scripts/scrub_db.py`). Actions never takes sign-ups, so there shouldn’t be any anyway.
-3. Optional secrets and variables: `ANTHROPIC_API_KEY` (summaries), `RESEND_API_KEY` / `SMTP_*` (sample emails),
+3. Optional secrets and variables: `OPENAI_API_KEY` (plain-English summaries with `gpt-6-luna`, or
+   `ANTHROPIC_API_KEY` to use Claude instead), variable `CERVITAS_LLM_MODEL` (a different model),
+   `RESEND_API_KEY` / `SMTP_*` (sample emails),
    variable `CERVITAS_API_URL` (a hosted API, which turns on sign-ups and forms), variable `CERVITAS_EMAIL_FROM`.
 
 Subscriptions, event submissions and reports need the API running somewhere with a persistent disk

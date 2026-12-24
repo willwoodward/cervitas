@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +11,8 @@ from datetime import UTC, datetime, timedelta
 from . import db
 from .items import clean_text
 from .sources import REGISTRY, run_source
+
+log = logging.getLogger("cervitas.pipeline")
 
 DUPE = 2  # items.hidden value for automatically-suppressed duplicates (1 = hidden by an editor)
 
@@ -98,5 +101,10 @@ def post_process(enrich: bool = True) -> dict:
     if enrich:
         from . import enrich as enrich_mod
 
-        out["enriched"] = enrich_mod.run()
+        # Summaries are a nice-to-have: never let them fail an ingest run (the data still gets saved).
+        try:
+            out["enriched"] = enrich_mod.run()
+        except Exception as e:
+            log.warning("LLM enrichment failed, keeping source summaries: %s", e)
+            out["enriched"] = {"enriched": 0, "error": str(e)[:200]}
     return out
