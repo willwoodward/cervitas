@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Layout'
-import { Pill, TypeIcon, useAsync, useTitle } from '../components/ui'
-import { ALL_TYPES, mapItems } from '../lib/api'
+import { Pill, TypeIcon, useTitle } from '../components/ui'
+import { ALL_TYPES, streamMapItems } from '../lib/api'
 import { TYPE_META, date, dateRange, itemHref, present } from '../lib/format'
 import { NI_BOUNDS, addCouncilLines, addIcons, maplibregl, newMap, toFC } from '../lib/map'
 import type { Item, ItemType } from '../lib/types'
@@ -24,18 +24,34 @@ function whenOk(i: Item, w: When) {
   return (s !== null && s <= wk && (e ?? s) >= now) || i.status === 'current'
 }
 
+/** Map notices, growing as each type arrives. `loaded` says which types are in so far. */
+function useMapItems() {
+  const [state, set] = useState<{ data: Item[] | undefined; loaded: Set<ItemType>; done: boolean; error?: Error }>({ data: undefined, loaded: new Set(), done: false })
+  useEffect(() => {
+    let alive = true
+    streamMapItems((types, items) => {
+      if (alive) set((s) => ({ ...s, data: [...(s.data || []), ...items], loaded: new Set([...s.loaded, ...types]) }))
+    }).then(() => alive && set((s) => ({ ...s, data: s.data || [], done: true })), (error) => alive && set((s) => ({ ...s, error, done: true })))
+    return () => { alive = false }
+  }, [])
+  return state
+}
+
 export default function MapPage() {
   useTitle('Map')
   const [params, setParams] = useSearchParams()
   const el = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
-  const all = useAsync(mapItems, [])
+  const [drawn, setDrawn] = useState(false) // the map has actually drawn the notices
+  const all = useMapItems()
   const initialTypes = params.get('types')?.split(',').filter((t): t is ItemType => ALL_TYPES.includes(t as ItemType))
   const [types, setTypes] = useState<Set<ItemType>>(new Set(initialTypes?.length ? initialTypes : ALL_TYPES))
   const [when, setWhen] = useState<When>('any')
   const [q, setQ] = useState('')
   const [lines, setLines] = useState(true)
+  const linesRef = useRef(lines)
+  linesRef.current = lines
   const [inView, setInView] = useState<Item[]>([])
   const [hot, setHot] = useState<string | null>(null)
   const [selId, setSelId] = useState<string | null>(params.get('id'))
@@ -48,7 +64,8 @@ export default function MapPage() {
   const m3 = useRef<Map3DHandle | null>(null)
 
   const byId = useMemo(() => new Map((all.data || []).map((i) => [i.id, i])), [all.data])
-  const available = useMemo(() => ALL_TYPES.filter((t) => (all.data || []).some((i) => i.type === t)), [all.data])
+  // While loading, keep a button for every type still on its way, so the panel doesn't jump about.
+  const available = useMemo(() => ALL_TYPES.filter((t) => (all.data || []).some((i) => i.type === t) || (!all.done && !all.loaded.has(t) && t !== 'policing')), [all.data, all.done, all.loaded])
   const counts = useMemo(() => {
     const c: Partial<Record<ItemType, number>> = {}
     for (const i of all.data || []) if (whenOk(i, when)) c[i.type] = (c[i.type] || 0) + 1
@@ -70,16 +87,18 @@ export default function MapPage() {
     const corner = window.innerWidth <= 800 ? 'top-right' : 'bottom-right'
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), corner)
     map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: false }, fitBoundsOptions: { maxZoom: 13 } }), corner)
-    map.on('load', async () => {
+    // Set up as soon as the style is in, not after every base-map tile has loaded, so notices can
+    // appear the moment they arrive. Council lines follow when their file does, drawn underneath.
+    const setup = () => {
       addIcons(map)
-      await addCouncilLines(map, true)
       map.addSource('items', { type: 'geojson', data: toFC([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 13 })
+      // Opacity starts at 0 and is raised once notices arrive, so they fade in rather than pop.
       map.addLayer({ id: 'clusters', type: 'circle', source: 'items', filter: ['has', 'point_count'],
-        paint: { 'circle-color': '#2257D6', 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 26, 200, 32], 'circle-stroke-width': 4, 'circle-stroke-color': '#FFFFFF' } })
+        paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0, 'circle-opacity-transition': { duration: 600, delay: 0 }, 'circle-stroke-opacity-transition': { duration: 600, delay: 0 }, 'circle-radius-transition': { duration: 400, delay: 0 }, 'circle-color': '#2257D6', 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 26, 200, 32], 'circle-stroke-width': 4, 'circle-stroke-color': '#FFFFFF' } })
       map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'items', filter: ['has', 'point_count'],
-        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#FFFFFF' } })
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#FFFFFF', 'text-opacity': 0, 'text-opacity-transition': { duration: 600, delay: 0 } } })
       map.addLayer({ id: 'points', type: 'symbol', source: 'items', filter: ['!', ['has', 'point_count']],
-        layout: { 'icon-image': ['concat', 't-', ['get', 'type']], 'icon-size': 1, 'icon-allow-overlap': true } })
+        layout: { 'icon-image': ['concat', 't-', ['get', 'type']], 'icon-size': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': 0, 'icon-opacity-transition': { duration: 600, delay: 0 } } })
       map.addSource('sel', { type: 'geojson', data: toFC([]) })
       map.addLayer({ id: 'sel-halo', type: 'circle', source: 'sel', paint: { 'circle-radius': 30, 'circle-color': '#2257D6', 'circle-opacity': 0.18, 'circle-stroke-color': '#2257D6', 'circle-stroke-width': 2 } }, 'points')
       map.on('click', 'clusters', async (e) => {
@@ -97,7 +116,14 @@ export default function MapPage() {
       const near = params.get('near')?.split(',').map(Number)
       if (near && near.length === 2 && near.every(Number.isFinite)) { framed.current = true; map.jumpTo({ center: [near[1], near[0]], zoom: 12.5 }) }
       setReady(true)
-    })
+      const onData = (e: maplibregl.MapSourceDataEvent) => {
+        if (e.sourceId === 'items' && e.isSourceLoaded && map.querySourceFeatures('items').length) { setDrawn(true); map.off('sourcedata', onData) }
+      }
+      map.on('sourcedata', onData)
+      addCouncilLines(map, () => linesRef.current, 'clusters').catch(() => {})
+    }
+    if (map.isStyleLoaded()) setup()
+    else map.once('style.load', setup)
     return () => map.remove()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -130,6 +156,10 @@ export default function MapPage() {
     const map = mapRef.current
     if (!ready || !map) return
     ;(map.getSource('items') as maplibregl.GeoJSONSource).setData(toFC(filtered))
+    if (all.data?.length) {
+      for (const [l, props] of [['clusters', ['circle-opacity', 'circle-stroke-opacity']], ['cluster-count', ['text-opacity']], ['points', ['icon-opacity']]] as const)
+        for (const prop of props) if (map.getPaintProperty(l, prop) !== 1) map.setPaintProperty(l, prop, 1)
+    }
     const update = () => {
       const b = map.getBounds()
       setInView(filtered.filter((i) => i.location && b.contains([i.location.lng, i.location.lat])).slice(0, 200))
@@ -137,7 +167,7 @@ export default function MapPage() {
     update()
     map.on('moveend', update)
     return () => { map.off('moveend', update) }
-  }, [filtered, ready])
+  }, [filtered, ready, all.data?.length])
 
   useEffect(() => {
     const map = mapRef.current
@@ -169,11 +199,19 @@ export default function MapPage() {
     n.has(t) ? n.delete(t) : n.add(t)
     return n
   })
-  const shown = three ? filtered.filter((i) => i.location).slice(0, 200) : inView
-  const status = !all.data ? 'Loading notices…' : three ? `${filtered.length.toLocaleString('en-GB')} ${filtered.length === 1 ? 'notice' : 'notices'} on the map` : `${inView.length >= 200 ? '200+' : inView.length} ${inView.length === 1 ? 'notice' : 'notices'} in view`
+  // Until the map can say what's in view, list from the data directly.
+  const shown = three || !ready ? filtered.filter((i) => i.location).slice(0, 200) : inView
+  const loadingNow = !all.done
+  const status = !all.data ? 'Loading notices…' : three || !ready ? `${filtered.length.toLocaleString('en-GB')} ${filtered.length === 1 ? 'notice' : 'notices'} on the map` : `${inView.length >= 200 ? '200+' : inView.length} ${inView.length === 1 ? 'notice' : 'notices'} in view`
 
   const list = (
-    <div className="in-view" role="list">
+    <div className="in-view" role="list" aria-busy={loadingNow}>
+      {!all.data && [0, 1, 2, 3, 4].map((k) => (
+        <div key={k} aria-hidden="true" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 10 }}>
+          <div className="skeleton" style={{ width: 36, height: 36, borderRadius: 12, flex: 'none' }} />
+          <div style={{ flex: 1 }}><div className="skeleton" style={{ height: 16, borderRadius: 8 }} /><div className="skeleton" style={{ height: 12, width: '55%', borderRadius: 8, marginTop: 8 }} /></div>
+        </div>
+      ))}
       {shown.map((i) => {
         const p = present(i)
         return (
@@ -184,7 +222,7 @@ export default function MapPage() {
           </button>
         )
       })}
-      {all.data && !shown.length && <p className="muted small" style={{ padding: 10 }}>Nothing here with these filters. Zoom out, or switch on more types.</p>}
+      {all.done && all.data && !shown.length && <p className="muted small" style={{ padding: 10 }}>Nothing here with these filters. Zoom out, or switch on more types.</p>}
     </div>
   )
 
@@ -204,6 +242,13 @@ export default function MapPage() {
               <button type="button" aria-label="Zoom out" onClick={() => m3.current?.zoom(1 / 1.5)}>−</button>
               <button type="button" aria-label="Reset view" onClick={() => m3.current?.home()}>⟲</button>
             </div>
+          )}
+          {(loadingNow || (!three && !drawn && !!all.data?.length)) && !all.error && (
+            <p className="map-loading" role="status">
+              {all.loaded.size === 0 ? 'Loading notices…'
+                : loadingNow ? `Loading ${ALL_TYPES.filter((t) => t !== 'policing' && !all.loaded.has(t)).map((t) => TYPE_META[t].plural.toLowerCase()).join(', ') || 'notices'}…`
+                  : 'Drawing the map…'}
+            </p>
           )}
           <section ref={panel} aria-label="Find notices" className={`map-panel${more ? ' open' : ''}`}>
             <div><label className="lbl" htmlFor="mq">Search the map</label>
@@ -227,7 +272,7 @@ export default function MapPage() {
             <div role="group" aria-label="Types" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
               {available.map((t) => (
                 <button key={t} type="button" className="type-toggle" aria-pressed={types.has(t)} onClick={() => toggle(t)}>
-                  <TypeIcon kind={t} size={30} /><span style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>{TYPE_META[t].plural}</span><span className="muted" style={{ fontSize: 13 }}>{counts[t] || 0}</span>
+                  <TypeIcon kind={t} size={30} /><span style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>{TYPE_META[t].plural}</span>{all.loaded.has(t) || all.done ? <span className="muted" style={{ fontSize: 13 }}>{counts[t] || 0}</span> : <span className="skeleton" aria-label="loading" style={{ width: 26, height: 12, borderRadius: 6 }} />}
                 </button>
               ))}
             </div>

@@ -50,6 +50,32 @@ def _round_coords(obj, places: int = 5):
     return obj
 
 
+# Fields only the item page shows (it loads each item's own file), so the map download can skip them.
+_MAP_DROP_EXTRA = {
+    "received",
+    "application_status",
+    "application_type",
+    "decision_date",
+    "documents",
+    "respond_url",
+    "source_topics",
+    "activity_type",
+    "local_areas",
+    "audience",
+    "source_summary",
+    "who_affected",
+}
+
+
+def _slim_map(fc: dict) -> dict:
+    for f in fc["features"]:
+        p = f["properties"]
+        p["extra"] = {k: v for k, v in (p.get("extra") or {}).items() if k not in _MAP_DROP_EXTRA}
+        if p.get("summary") and len(p["summary"]) > 330:  # the map's details card shows 320 characters
+            p["summary"] = p["summary"][:330]
+    return fc
+
+
 def _write(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(queries.dumps(obj), encoding="utf-8")
@@ -80,7 +106,7 @@ def run(out: Path) -> dict:
     _write(out / "topics.json", queries.topic_list())
     _write(out / "sources.json", queries.source_list())
     _write(out / "corrections.json", queries.corrections())
-    _write(out / "map.geojson", queries.map_geojson())
+    _write(out / "map.geojson", _slim_map(queries.map_geojson()))
     for kind in ("councils", "deas", "assembly"):
         # Five decimal places is about a metre: plenty for boundaries, and less than half the download.
         fc = json.loads(geo.boundaries_path(kind).read_text(encoding="utf-8"))

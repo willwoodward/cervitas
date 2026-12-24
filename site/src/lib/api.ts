@@ -127,13 +127,26 @@ export async function getItem(id: string): Promise<Item> {
   return getJSON<Item>(`${DATA}/item/${encodeURIComponent(id)}.json`)
 }
 
-export async function mapItems(): Promise<Item[]> {
+/** Smallest first, so the map fills in quickly: planning (by far the biggest) comes last. */
+const MAP_ORDER: ItemType[] = ['roadworks', 'event', 'funding', 'council_meeting', 'policing', 'consultation', 'planning']
+
+/**
+ * Everything with a location, handed over a type at a time as each arrives (static site), or in one go
+ * (live API). The static per-type files are the same ones the list pages use, so they're shared.
+ */
+export async function streamMapItems(onPart: (types: ItemType[], items: Item[]) => void): Promise<void> {
   if (LIVE) {
     const fc = await live<{ features: { properties: Item }[] }>('/api/map')
-    return fc.features.map((f) => f.properties)
+    onPart(MAP_ORDER, fc.features.map((f) => f.properties))
+    return
   }
-  const fc = await getJSON<{ features: { properties: Item }[] }>(`${DATA}/map.geojson`)
-  return fc.features.map((f) => f.properties)
+  await Promise.all(MAP_ORDER.map((t) => staticType(t).then((list) => onPart([t], list.filter((i) => i.location)))))
+}
+
+export async function mapItems(): Promise<Item[]> {
+  const out: Item[] = []
+  await streamMapItems((_, items) => { out.push(...items) })
+  return out
 }
 
 // ------------------------------------------------------------------ reference data
@@ -145,7 +158,7 @@ export const getCouncil = (slug: string) =>
 /** Static site: fetch the data behind the main pages in the background, so they open with it ready. */
 export function warmData() {
   if (LIVE) return
-  for (const u of ['councils.json', 'topics.json', 'items/consultation.json', 'items/funding.json', 'boundaries/councils.geojson'])
+  for (const u of ['councils.json', 'topics.json', 'items/consultation.json', 'items/funding.json', 'items/roadworks.json', 'items/event.json', 'items/council_meeting.json', 'items/planning.json', 'boundaries/councils.geojson'])
     getJSON(`${DATA}/${u}`).catch(() => {})
 }
 export const getTopics = () => (LIVE ? live<Topic[]>('/api/topics') : getJSON<Topic[]>(`${DATA}/topics.json`))

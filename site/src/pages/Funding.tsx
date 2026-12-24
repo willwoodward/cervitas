@@ -22,7 +22,7 @@ export default function Funding() {
   const funds = all.filter((f) => f.extra?.kind !== 'portal')
   const portals = all.filter((f) => f.extra?.kind === 'portal')
   const rows = useMemo(() => funds.filter((f) => {
-    const el: string[] = f.extra?.eligibility || []
+    const el: string[] = Array.isArray(f.extra?.eligibility) ? f.extra.eligibility : []
     const lo = f.extra?.amount_min ?? 0, hi = f.extra?.amount_max ?? Infinity
     return (w === 'all' || el.length === 0 || el.includes(w))
       && (!amt || (lo <= amt * 1.5 && hi >= amt * 0.5))
@@ -77,7 +77,7 @@ const ELIG: Record<string, string> = { individual: 'individuals', community_grou
 
 function FundRow({ f, open, toggle }: { f: Item; open: boolean; toggle: () => void }) {
   const a = amount(f)
-  const el: string[] = f.extra?.eligibility || []
+  const el: string[] = Array.isArray(f.extra?.eligibility) ? f.extra.eligibility : []
   return (
     <article className="card row" style={{ alignItems: 'center', gap: '18px 36px', padding: '26px 28px' }}>
       <p style={{ flex: '0 1 250px', fontFamily: 'var(--display)', fontWeight: 700, fontSize: a.length > 14 ? 28 : 36, lineHeight: 1.05, letterSpacing: '-0.03em', color: '#0A5F66' }}>

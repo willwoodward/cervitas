@@ -46,7 +46,9 @@ function Body({ i }: { i: Item }) {
   const [back, backLabel] = BACK[i.type] || ['/map', 'Back to the map']
   const official = ex.respond_url || i.url
   const host = (() => { try { return new URL(official).hostname.replace(/^www\./, '') } catch { return 'the official site' } })()
-  const who = ex.who_affected as string[] | undefined
+  // The summariser writes a short phrase ("Farmers and landowners"); older data may hold a list.
+  const rawWho = ex.who_affected as unknown
+  const who = (Array.isArray(rawWho) ? rawWho : typeof rawWho === 'string' && rawWho.trim() ? [rawWho] : []).filter((w): w is string => typeof w === 'string')
   const summary = i.summary && i.summary !== p.title ? i.summary : ''
   const body = i.body && i.body.length > (summary?.length || 0) + 40 ? i.body : ''
   const facts: [string, React.ReactNode][] = []
@@ -57,7 +59,7 @@ function Body({ i }: { i: Item }) {
   if (i.type === 'roadworks') facts.push(['When', dateRange(i.starts_at, i.ends_at)], ['Where', i.location?.label], ['Reason', ex.reason], ['Expect', ex.delay], ['Diversion', ex.diversion])
   if (i.type === 'event') facts.push(['When', i.ends_at && i.status === 'current' ? `Until ${date(i.ends_at)}` : date(i.starts_at, { weekday: true, time: true, year: true })], ['Where', ex.venue || i.location?.label], ['Organised by', ex.organiser_name || i.source.name])
   if (i.type === 'council_meeting') facts.push(['When', date(i.starts_at, { weekday: true, time: true, year: true })], ['Council', i.council?.name], ['Where', i.location?.label])
-  if (i.type === 'funding') facts.push(['How much', amount(i)], ['From', ex.funder || i.source.name], ['Who can apply', ex.who_can_apply || (ex.eligibility || []).join(', ')], ['Deadline', i.closes_at ? date(i.closes_at, { year: true }) : 'Open, no fixed deadline'])
+  if (i.type === 'funding') facts.push(['How much', amount(i)], ['From', ex.funder || i.source.name], ['Who can apply', ex.who_can_apply || (Array.isArray(ex.eligibility) ? ex.eligibility.join(', ') : ex.eligibility)], ['Deadline', i.closes_at ? date(i.closes_at, { year: true }) : 'Open, no fixed deadline'])
   const docs = (Array.isArray(ex.documents) ? ex.documents : []) as { title?: string; url: string; kind?: string }[]
 
   return (

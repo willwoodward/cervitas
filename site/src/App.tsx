@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { Page } from './components/Layout'
 import { warmData } from './lib/api'
@@ -28,20 +28,49 @@ const NotFound = lazy(() => info().then((m) => ({ default: m.NotFound })))
 
 // Once the first page is up, fetch the code for the others in the background (each is small), so
 // tapping a link swaps pages straight away instead of waiting on a download. The map library is
-// big, so it's only fetched ahead on a decent connection without Data Saver.
+// big (and so is its data), so those are only fetched ahead on a decent connection without Data Saver.
 function preload() {
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
   const pages: (() => Promise<unknown>)[] = [() => import('./pages/Area'), () => import('./pages/Consultations'), () => import('./pages/ItemPage'),
-    () => import('./pages/Funding'), () => import('./pages/Councils'), () => import('./pages/Understand'), () => import('./pages/MapPage'),
+    () => import('./pages/Funding'), () => import('./pages/Councils'), () => import('./pages/Understand'),
     () => import('./pages/Subscribe'), info, forms]
   if (!conn?.saveData && (!conn?.effectiveType || conn.effectiveType === '4g')) {
-    pages.push(async () => warmData(), () => import('./components/MiniMap'))
+    // The map: its data, its code and its worker, so opening it later is near-instant.
+    pages.unshift(async () => warmData())
+    pages.push(() => import('./pages/MapPage'), () => import('./lib/map').then((m) => m.warmMap()), () => import('./components/MiniMap'))
   }
   let i = 0
   const next = () => { if (i < pages.length) pages[i++]().catch(() => {}).finally(() => idle(next)) }
   idle(next)
 }
 const idle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 200))
+
+/** If a page crashes (say, an unexpected field in the data), show a message with the header, not a blank screen. */
+class PageError extends Component<{ children: ReactNode; at: string }, { failed: boolean; at: string }> {
+  state = { failed: false, at: this.props.at }
+  static getDerivedStateFromError() { return { failed: true } }
+  // Moving to another page clears the error.
+  static getDerivedStateFromProps(props: { at: string }, state: { failed: boolean; at: string }) {
+    return props.at !== state.at ? { failed: false, at: props.at } : null
+  }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <Page>
+        <section className="section"><div className="wrap narrow stack gap-16">
+          <h1 className="h2">Sorry, this page didn’t load</h1>
+          <p className="lede">Something in it tripped us up. Try again, or go back to the home page.</p>
+          <div className="row gap-12"><button type="button" className="btn" onClick={() => location.reload()}>Try again</button><a className="btn ghost" href={import.meta.env.BASE_URL}>Home page</a></div>
+        </div></section>
+      </Page>
+    )
+  }
+}
+
+function Routed({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  return <PageError at={pathname}>{children}</PageError>
+}
 
 /** What shows while a page's code is still downloading (a direct visit): the header and a placeholder. */
 function Loading() {
@@ -65,11 +94,17 @@ function ScrollTop() {
 }
 
 export default function App() {
-  useEffect(() => { if (document.readyState === 'complete') preload(); else addEventListener('load', preload, { once: true }) }, [])
+  // Start only once this page has its own code and data (a few seconds after load, then at idle moments),
+  // so background fetching never competes with what you're looking at.
+  useEffect(() => {
+    const start = () => setTimeout(preload, 3000)
+    if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true })
+  }, [])
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <ScrollTop />
       <a href="#main" className="sr-only">Skip to content</a>
+      <Routed>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -94,6 +129,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      </Routed>
     </BrowserRouter>
   )
 }

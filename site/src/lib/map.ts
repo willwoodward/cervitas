@@ -12,6 +12,10 @@ import type { Item, ItemType } from './types'
 maplibregl.setWorkerUrl(workerUrl)
 
 export const STYLE = 'https://tiles.openfreemap.org/styles/positron'
+
+/** Fetch the map's worker script ahead of a visit, so the map can start drawing straight away.
+ *  (Our own file only: the base-map tiles come from OpenFreeMap, so they wait until you open a map.) */
+export function warmMap() { fetch(workerUrl).catch(() => {}) }
 export const NI_BOUNDS: [[number, number], [number, number]] = [[-8.25, 53.95], [-5.35, 55.35]]
 
 /** Draw a TypeIcon into an ImageData for use as a map symbol. */
@@ -57,12 +61,15 @@ export function toFC(items: Item[]): GeoJSON.FeatureCollection {
   }
 }
 
-export async function addCouncilLines(map: MLMap, visible = true) {
+/** before: draw the lines under this layer (e.g. the notice markers), if it exists. */
+export async function addCouncilLines(map: MLMap, visible: boolean | (() => boolean) = true, before?: string) {
   const fc = await getBoundaries('councils')
   if (map.getSource('councils')) return
+  const show = (typeof visible === 'function' ? visible() : visible) ? 'visible' : 'none'
+  const under = before && map.getLayer(before) ? before : undefined
   map.addSource('councils', { type: 'geojson', data: fc })
-  map.addLayer({ id: 'council-fill', type: 'fill', source: 'councils', paint: { 'fill-color': '#2257D6', 'fill-opacity': 0.025 }, layout: { visibility: visible ? 'visible' : 'none' } })
-  map.addLayer({ id: 'council-line', type: 'line', source: 'councils', paint: { 'line-color': '#2257D6', 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [3, 2] }, layout: { visibility: visible ? 'visible' : 'none' } })
+  map.addLayer({ id: 'council-fill', type: 'fill', source: 'councils', paint: { 'fill-color': '#2257D6', 'fill-opacity': 0.025 }, layout: { visibility: show } }, under)
+  map.addLayer({ id: 'council-line', type: 'line', source: 'councils', paint: { 'line-color': '#2257D6', 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [3, 2] }, layout: { visibility: show } }, under)
 }
 
 export function newMap(container: HTMLElement, opts: Partial<maplibregl.MapOptions> = {}) {

@@ -120,3 +120,10 @@ details>summary{list-style-position:inside}details[open]>summary~*{animation:inX
 }
 /* Understand on phones: two buttons a row, so the answer is close by. */
 @media (max-width:640px){.who-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.who-btn{min-height:60px!important;padding:10px 14px!important;font-size:17px!important}}
+
+/* Map: say so while the notices are still downloading. */
+.map-loading{position:absolute;z-index:4;left:50%;top:16px;transform:translateX(-50%);margin:0;padding:9px 18px 9px 40px;border-radius:999px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.16);font-weight:700;font-size:15px;pointer-events:none}
+.map-loading::before{content:"";position:absolute;left:16px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;border:2.5px solid #C9DBFA;border-top-color:#2257D6;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (min-width:801px){.map-loading{left:calc(50% + 220px)}}
+@media (prefers-reduced-motion:reduce){.map-loading::before{animation:none}}
