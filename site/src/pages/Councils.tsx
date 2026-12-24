@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { arrivedByTransition, transitionClick } from '../lib/transition'
 import { Page } from '../components/Layout'
 import { Avatar, ErrorBox, ItemRow, SectionHead, useAsync, useTitle } from '../components/ui'
-import { councilName, getBoundaries, getCouncil, getCouncils, rememberedArea } from '../lib/api'
+import { BIN_DAY, councilName, getBoundaries, getCouncil, getCouncils, rememberedArea } from '../lib/api'
 import { date, plural } from '../lib/format'
 import type { Item, ItemType, Person } from '../lib/types'
 
@@ -158,6 +158,7 @@ export function Council() {
               <p className="lede">{d.official_name}. Split into {d.deas.length} voting areas: {d.deas.join(', ')}.</p>
               <div className="row gap-12">
                 <a href={d.website} target="_blank" rel="noopener" className="btn">Go to the council’s website</a>
+                {BIN_DAY[slug] && <a href={BIN_DAY[slug]} target="_blank" rel="noopener" className="btn ghost">Find your bin day</a>}
                 <Link to="/subscribe" className="btn ghost">Get its news by email</Link>
               </div>
               <div className="row gap-8" style={{ marginTop: 8 }}>

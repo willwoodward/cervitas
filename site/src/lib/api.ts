@@ -187,6 +187,22 @@ const COUNCIL_NAMES: Record<string, string> = {
   'fermanagh-omagh': 'Fermanagh and Omagh', 'lisburn-castlereagh': 'Lisburn and Castlereagh',
   'mid-east-antrim': 'Mid and East Antrim', 'mid-ulster': 'Mid Ulster', 'newry-mourne-down': 'Newry, Mourne and Down',
 }
+/** Each council's own "when is my bin day" page. Bin days are looked up by address on the council's
+ *  site (or its app), so we link straight there rather than copy dates that can change. Checked Dec 2026. */
+export const BIN_DAY: Record<string, string> = {
+  'antrim-newtownabbey': 'https://antrimandnewtownabbey.gov.uk/binchecker/',
+  'ards-north-down': 'https://www.ardsandnorthdown.gov.uk/Recycle',
+  'armagh-banbridge-craigavon': 'https://www.armaghbanbridgecraigavon.gov.uk/resident/when-is-my-bin-day/',
+  belfast: 'https://www.belfastcity.gov.uk/bins-recycling-environment/bins-boxes-collections',
+  'causeway-coast-glens': 'https://causewaycoastandglens.gov.uk/live/bins-and-recycling/bin-collections',
+  'derry-strabane': 'https://recycling.derrystrabane.com/resources/collection-calendar/',
+  'fermanagh-omagh': 'https://www.fermanaghomagh.com/services/environment-and-waste/waste-collection-calendar/',
+  'lisburn-castlereagh': 'https://www.lisburncastlereagh.gov.uk/w/collection-days-and-holiday-information',
+  'mid-east-antrim': 'https://www.midandeastantrim.gov.uk/bincollections',
+  'mid-ulster': 'https://www.midulstercouncil.org/bincollectionday',
+  'newry-mourne-down': 'https://www.newrymournedown.org/weekly-bin-collection-and-calendar',
+}
+
 export const councilName = (slug: string) => COUNCIL_NAMES[slug] || slug
 
 /** Closest town or village centre, same rule as the backend's geo.nearest_place. */
