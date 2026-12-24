@@ -54,8 +54,9 @@ Ways to try it:
 ## Hosting on GitHub
 
 1. Push to a repo, then in **Settings → Pages** set the source to **GitHub Actions**.
-2. Run **Actions → Update data and deploy site** once. After that it runs every 3 hours: fetch, export,
-   build, deploy. The SQLite database is kept on a `data` branch, with subscriber and contact details stripped
+2. Push to `main`. The first run finds no database, so it fetches from every source (this takes a while),
+   then exports, builds and deploys. After that it runs once a day at 05:17 UTC. You can also start it by hand
+   from **Actions → Update data and deploy site**. A push to `main` only rebuilds the site from the saved data. The SQLite database is kept on a `data` branch, with subscriber and contact details stripped
    (`backend/scripts/scrub_db.py`). Actions never takes sign-ups, so there shouldn’t be any anyway.
 3. Optional secrets and variables: `ANTHROPIC_API_KEY` (summaries), `RESEND_API_KEY` / `SMTP_*` (sample emails),
    variable `CERVITAS_API_URL` (a hosted API, which turns on sign-ups and forms), variable `CERVITAS_EMAIL_FROM`.

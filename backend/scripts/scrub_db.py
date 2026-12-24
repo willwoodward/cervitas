@@ -11,7 +11,9 @@ db = sqlite3.connect(sys.argv[1])
 db.execute("DELETE FROM subscribers")
 db.execute("DELETE FROM sends")
 db.execute("UPDATE reports SET email = NULL")
-db.execute("UPDATE items SET extra = json_remove(extra, '$.contact_email') WHERE json_extract(extra, '$.contact_email') IS NOT NULL")
+db.execute(
+    "UPDATE items SET extra = json_remove(extra, '$.contact_email') WHERE json_extract(extra, '$.contact_email') IS NOT NULL"
+)
 db.commit()
 db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 db.execute("VACUUM")

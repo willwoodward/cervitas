@@ -2,7 +2,7 @@ name: Update data and deploy site
 
 on:
   schedule:
-    - cron: "17 */3 * * *" # every 3 hours
+    - cron: "17 5 * * *" # once a day, 05:17 UTC (early morning in NI)
   workflow_dispatch:
     inputs:
       ingest:
@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Restore the database from the data branch
+        id: restore
         run: |
           mkdir -p backend/data
           if git fetch --depth 1 origin data 2>/dev/null; then
@@ -38,6 +39,8 @@ jobs:
           else
             echo "No data branch yet, starting fresh."
           fi
+          # No database yet (first run): fetch and save data whatever started this run.
+          if [ -f backend/data/cervitas.db ]; then echo "fresh=false" >> "$GITHUB_OUTPUT"; else echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
           ls -la backend/data
 
       - uses: astral-sh/setup-uv@v6
@@ -62,7 +65,7 @@ jobs:
         run: test -f data/boundaries/councils.geojson || uv run cervitas setup
 
       - name: Fetch from sources
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.ingest)
+        if: steps.restore.outputs.fresh == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.ingest)
         working-directory: backend
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional: plain-English summaries
@@ -71,10 +74,10 @@ jobs:
           uv run cervitas relocate
 
       - name: Refresh representatives (Mondays, or when there are none yet)
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || steps.restore.outputs.fresh == 'true'
         working-directory: backend
         run: |
-          if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then uv run cervitas reps; fi
+          if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ steps.restore.outputs.fresh }}" = "true" ]; then uv run cervitas reps; fi
 
       - name: Export static data
         working-directory: backend
@@ -83,7 +86,7 @@ jobs:
         run: uv run cervitas export --out ../site/public/data
 
       - name: Save the database to the data branch
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || steps.restore.outputs.fresh == 'true'
         run: |
           tmp=$(mktemp -d)
           cp backend/data/cervitas.db "$tmp/"
