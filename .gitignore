@@ -2,6 +2,9 @@
 backend/data/
 site/public/data/
 
+# Private working files (design boards, prompts): kept locally, never pushed
+.private/
+
 # Secrets
 .env
 .env.*

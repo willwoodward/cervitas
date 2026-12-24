@@ -6,8 +6,7 @@ plain English. Plus a weekly email.
 
 ```
 backend/   Python 3.12 (uv, ruff, ty): scrapers, SQLite + FTS, FastAPI, email digests, static export
-site/      Vite + React + TypeScript: the website (MapLibre maps, a three.js hero)
-docs/      Design boards from Claude Design
+site/      Vite + React + TypeScript: the website (MapLibre maps, a three.js 3D map)
 .github/   Actions: refresh data + deploy to Pages, checks, send a sample email
 ```
 

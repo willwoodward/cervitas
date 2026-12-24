@@ -1,4 +1,4 @@
-/* Ported from the Claude Design boards (docs/design/*.dc.html). Page-specific classes keep the
+/* Ported from the Claude Design boards (kept privately, not in the repo). Page-specific classes keep the
    board's names, except where two boards clash: Map's .pin is .mpin, Understand's .inA/.inB are .inX/.inY. */
 body { background: #FAFAF7; }
 a{color:#1B45AD}a:hover{color:#0F172A}
