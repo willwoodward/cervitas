@@ -6,6 +6,8 @@ export default defineConfig({
   base: process.env.VITE_BASE || '/',
   plugins: [react()],
   worker: { format: 'es' },
+  // A new id every build: data URLs carry it, so a deploy never shows data the browser cached from the last one.
+  define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
   build: {
     chunkSizeWarningLimit: 1200,
   },

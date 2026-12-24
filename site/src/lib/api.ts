@@ -10,14 +10,17 @@ import type {
 } from './types'
 
 const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || ''
+declare const __BUILD_ID__: string
 const DATA = `${import.meta.env.BASE_URL}data`
+/** Static data URL for this build (GitHub Pages lets browsers cache files for 10 minutes). */
+const versioned = (url: string) => (url.startsWith(DATA) ? `${url}${url.includes('?') ? '&' : '?'}v=${__BUILD_ID__}` : url)
 export const LIVE = Boolean(API)
 export const ALL_TYPES: ItemType[] = ['consultation', 'planning', 'roadworks', 'policing', 'council_meeting', 'event', 'funding']
 
 const cache = new Map<string, Promise<any>>()
 function getJSON<T>(url: string): Promise<T> {
   if (!cache.has(url)) {
-    cache.set(url, fetch(url).then((r) => {
+    cache.set(url, fetch(versioned(url)).then((r) => {
       if (!r.ok) throw new ApiError(r.status, r.status === 404 ? 'Not found' : `Request failed (${r.status})`)
       return r.json()
     }).catch((e) => { cache.delete(url); throw e }))
@@ -264,4 +267,4 @@ export async function sendSample(body: { email: string; postcode: string; types?
 }
 
 export const emailPreviewUrl = (council: string, postcode: string) =>
-  LIVE ? `${API}/api/digest/preview${qs({ postcode })}` : `${DATA}/email/${council}.html`
+  LIVE ? `${API}/api/digest/preview${qs({ postcode })}` : versioned(`${DATA}/email/${council}.html`)
