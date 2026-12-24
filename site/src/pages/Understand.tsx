@@ -68,7 +68,13 @@ export default function Understand() {
     els.forEach((e) => io.observe(e))
     return () => io.disconnect()
   }, [])
-  const pick = (i: number) => { if (i !== t) { setT(i); setTurn((n) => n + 1) } }
+  const answer = useRef<HTMLDivElement>(null)
+  const pick = (i: number) => {
+    if (i !== t) { setT(i); setTurn((n) => n + 1) }
+    // Phones: the answer sits under the buttons, so bring it into view.
+    const r = answer.current?.getBoundingClientRect()
+    if (r && (r.top > innerHeight - 120 || r.bottom < 0)) answer.current!.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' })
+  }
   const d = WHO[t]
   const council = rememberedArea()?.council
   return (
@@ -77,7 +83,7 @@ export default function Understand() {
         <div className="wrap stack" style={{ gap: 36 }}>
           <div className="stack gap-12"><h1 className="h1">Who does what?</h1><p className="lede" style={{ maxWidth: '40em' }}>Pick a problem and we’ll tell you who looks after it.</p></div>
           <div className="row" style={{ alignItems: 'stretch', gap: '24px 32px' }}>
-            <div role="group" aria-label="Pick a problem" style={{ flex: '1 1 560px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(176px, 100%), 1fr))', gap: 10, alignContent: 'start' }}>
+            <div role="group" aria-label="Pick a problem" className="who-grid" style={{ flex: '1 1 560px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(176px, 100%), 1fr))', gap: 10, alignContent: 'start' }}>
               {WHO.map((w, i) => (
                 <button key={w[0]} type="button" className="who-btn" onClick={() => pick(i)} aria-pressed={i === t}
                   style={{ minHeight: 78, padding: '12px 18px', borderRadius: 20, border: `2px solid ${i === t ? '#0F172A' : '#D5DAD6'}`, background: i === t ? '#F9CE70' : '#FFFFFF', color: '#0F172A', font: "700 19px/1.25 'Atkinson Hyperlegible Next', Verdana, sans-serif", textAlign: 'left', cursor: 'pointer' }}>
@@ -85,7 +91,7 @@ export default function Understand() {
                 </button>
               ))}
             </div>
-            <div role="status" className={turn ? (turn % 2 ? 'inX' : 'inY') : ''} key={turn}
+            <div ref={answer} role="status" className={turn ? (turn % 2 ? 'inX' : 'inY') : ''} key={turn}
               style={{ flex: '1 1 420px', boxSizing: 'border-box', padding: 36, borderRadius: 32, background: '#0F172A', color: '#FFFFFF', display: 'flex', flexDirection: 'column', gap: 14, minHeight: 340 }}>
               <p style={{ margin: 0, fontSize: 19, color: '#CBD5E1' }}><strong style={{ color: '#FFFFFF' }}>{d[0]}</strong>, looked after by</p>
               <p style={{ margin: 0, fontFamily: "'Bricolage Grotesque', Verdana, sans-serif", fontWeight: 700, fontSize: 42, lineHeight: 1.05, letterSpacing: '-0.03em', color: '#F9CE70' }}>{d[1]}</p>

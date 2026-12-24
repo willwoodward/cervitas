@@ -104,7 +104,7 @@ export function Councils() {
 function MeetingTable({ rows, past }: { rows: Item[]; past?: boolean }) {
   if (!rows.length) return <p className="muted">{past ? 'No recent meetings listed.' : 'No upcoming meetings listed yet. Councils often publish dates a week or two ahead.'}</p>
   return (
-    <div className="tbl-wrap"><table className="tbl">
+    <div className="tbl-wrap"><table className="tbl tbl-stack">
       <thead><tr><th scope="col">Meeting</th><th scope="col">When</th><th scope="col">Papers</th></tr></thead>
       <tbody>{rows.map((m) => {
         const ex = m.extra || {}

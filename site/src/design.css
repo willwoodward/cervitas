@@ -109,3 +109,14 @@ details>summary{list-style-position:inside}details[open]>summary~*{animation:inX
 @keyframes vt-out{to{opacity:0;transform:translateY(-10px)}}
 @keyframes vt-in{from{opacity:0;transform:translateY(14px)}}
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+
+/* Narrow screens: a table row becomes a stacked block (name, then date, then links) instead of scrolling sideways. */
+@media (max-width:640px){
+  .tbl-stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tbl-stack,.tbl-stack tbody,.tbl-stack tr,.tbl-stack th,.tbl-stack td{display:block;width:auto}
+  .tbl-stack tr{padding:14px 16px;border-bottom:1px solid #E2E6E3}
+  .tbl-stack tr th,.tbl-stack tr td{padding:0;border:0;white-space:normal!important}
+  .tbl-stack tr td{margin-top:4px;color:#334155}
+}
+/* Understand on phones: two buttons a row, so the answer is close by. */
+@media (max-width:640px){.who-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.who-btn{min-height:60px!important;padding:10px 14px!important;font-size:17px!important}}
