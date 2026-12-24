@@ -1,0 +1,51 @@
+[project]
+name = "cervitas"
+version = "0.1.0"
+description = "Cervitas NI: civic information for Northern Ireland"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.25.0",
+    "apscheduler>=3.11.4",
+    "email-validator>=2.4.0",
+    "fastapi>=0.168.4",
+    "feedparser>=6.0.14",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "pydantic>=2.14.4",
+    "pyproj>=3.8.0",
+    "python-dateutil>=4.0.0",
+    "python-multipart>=0.0.37",
+    "selectolax>=1.0.2",
+    "shapely>=2.2.0",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "pillow>=13.0.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "svg-path>=7.1",
+    "ty>=1.5.0",
+]
+
+[project.scripts]
+cervitas = "cervitas.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cervitas"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
+
+[tool.ty.environment]
+python-version = "3.12"

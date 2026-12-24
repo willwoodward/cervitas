@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Type icon</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; flex: none; width: {{size}}px; height: {{size}}px; border-radius: {{radius}}px; background: {{bg}}; color: {{fg}}">
+<svg width="{{glyph}}" height="{{glyph}}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{d}}"></path></svg>
+</span>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"kind":{"editor":"enum","default":"consultation","options":["consultation","planning","roadworks","policing","council_meeting","event","funding"]},"size":{"editor":"int","default":48,"min":20,"max":96},"$preview":{"width":48,"height":48}}'>
+class Component extends DCLogic {
+renderVals() {
+const T = {
+consultation: ['#2257D6', '#FFFFFF', 'M4 5h16v11H9.5L5 20v-4H4z M8 9h8 M8 12.5h5'],
+planning: ['#17805A', '#FFFFFF', 'M5 20V9.5L12 4l7 5.5V20 M9.5 20v-6h5v6 M2.5 20h19'],
+roadworks: ['#F5B83D', '#3D2600', 'M10.3 4h3.4L18.5 19h-13z M8.6 10h6.8 M7 14.5h10 M3 19.5h18'],
+policing: ['#3B3A8F', '#FFFFFF', 'M12 3l8 3v6c0 5-3.5 7.8-8 9.3C7.500 19.800 4 17 4 12V6z M8.800 12l2.300 2.300L15.300 10'],
+council_meeting: ['#7446DB', '#FFFFFF', 'M3 9l9-5.500L21 9z M5.500 9v8 M10 9v8 M14 9v8 M18.500 9v8 M3 20h18'],
+event: ['#C94A2A', '#FFFFFF', 'M4 6h16v14H4z M4 10.500h16 M8 3v4 M16 3v4 M9 15.200h6'],
+funding: ['#0E7C85', '#FFFFFF', 'M16.800 7.800A4 4 0 0 0 9.200 9v5.500c0 2.200-1 3.900-2.700 4.500H17.300 M6.500 13H14']
+};
+const t = T[this.props.kind] || T.consultation;
+const size = Number(this.props.size ?? 48);
+return { bg: t[0], fg: t[1], d: t[2], size, glyph: Math.round(size * 0.54), radius: Math.round(size * 0.32) };
+}
+}
+</script>
+</body>
+</html>

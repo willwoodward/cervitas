@@ -1,0 +1,95 @@
+"""Static JSON export so the whole read side can be served from GitHub Pages.
+
+Layout (under OUT, normally site/data):
+  stats.json  councils.json  councils/<slug>.json  topics.json  sources.json  corrections.json
+  items/<type>.json        every current item of that type (no body), for client-side filtering
+  item/<id>.json           one item with body + related
+  map.geojson              all mappable items
+  boundaries/{councils,deas,assembly}.geojson
+  places.json             town/village centres: [name, lat, lng, population]
+  reps.json                MPs/MLAs/councillors keyed by area, so postcode -> reps works in the browser
+  meta.json                export time + counts
+
+Subscriber data is never exported.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from . import db, geo, queries
+from .councils import COUNCILS
+from .items import TYPES
+
+SAMPLE_POSTCODES = {
+    "antrim-newtownabbey": "BT36 5DZ",
+    "ards-north-down": "BT20 4BT",
+    "armagh-banbridge-craigavon": "BT61 7DY",
+    "belfast": "BT1 5GS",
+    "causeway-coast-glens": "BT52 1EY",
+    "derry-strabane": "BT48 6DQ",
+    "fermanagh-omagh": "BT74 7BA",
+    "lisburn-castlereagh": "BT28 1XP",
+    "mid-east-antrim": "BT42 1AA",
+    "mid-ulster": "BT80 8DT",
+    "newry-mourne-down": "BT34 1DQ",
+}
+
+
+def _write(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(queries.dumps(obj), encoding="utf-8")
+
+
+def run(out: Path) -> dict:
+    if (out / "item").exists():
+        shutil.rmtree(out / "item")
+    out.mkdir(parents=True, exist_ok=True)
+    counts: dict[str, int] = {}
+    ids: set[str] = set()
+    for t in TYPES:
+        res = queries.list_items(type=t, limit=1_000_000)["items"]
+        _write(out / "items" / f"{t}.json", res)
+        counts[t] = len(res)
+        ids.update(i["id"] for i in res)
+
+    for row in db.query("SELECT id FROM items WHERE hidden IN (0,2)"):
+        if row["id"] in ids:
+            it = queries.get_item(row["id"])
+            if it:
+                _write(out / "item" / f"{row['id']}.json", it)
+
+    _write(out / "stats.json", queries.stats())
+    _write(out / "councils.json", queries.councils())
+    for c in COUNCILS:
+        _write(out / "councils" / f"{c.slug}.json", queries.council(c.slug))
+    _write(out / "topics.json", queries.topic_list())
+    _write(out / "sources.json", queries.source_list())
+    _write(out / "corrections.json", queries.corrections())
+    _write(out / "map.geojson", queries.map_geojson())
+    for kind in ("councils", "deas", "assembly"):
+        dst = out / "boundaries" / f"{kind}.geojson"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(geo.boundaries_path(kind), dst)
+    # Town and village centres (tidied names), so the static site can name your area
+    _write(out / "places.json", geo.place_centres())
+
+    reps = {
+        "mps": db.cache_get("reps:mps") or [],
+        "mlas": db.cache_get("reps:mlas") or [],
+        "councillors": {c.slug: db.cache_get(f"reps:councillors:{c.slug}") or [] for c in COUNCILS},
+    }
+    _write(out / "reps.json", reps)
+    # Sample digests, one per council (the website's "see the email" preview). Uses a central postcode.
+    from . import digest
+
+    (out / "email").mkdir(parents=True, exist_ok=True)
+    for slug, pc in SAMPLE_POSTCODES.items():
+        try:
+            (out / "email" / f"{slug}.html").write_text(digest.for_postcode(pc, sample=True)[1], encoding="utf-8")
+        except Exception:  # postcode lookups can fail offline; previews are optional
+            continue
+    meta = {"exported_at": db.now_iso(), "counts": counts, "item_files": len(ids)}
+    _write(out / "meta.json", meta)
+    return meta

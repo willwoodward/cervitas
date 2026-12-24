@@ -1,0 +1,70 @@
+name: Send a sample email
+
+# Renders this week's digest for a postcode and sends it, using the RESEND_API_KEY or SMTP_* secrets.
+# Leave the email blank to just build the HTML and download it from the run's artifacts.
+#
+# Privacy: the address is read from the event file and masked, never put in `env:` or in a script,
+# so it doesn't show in the (public) logs. Nothing is saved anywhere.
+
+on:
+  workflow_dispatch:
+    inputs:
+      postcode:
+        description: "Northern Ireland postcode"
+        required: true
+        default: "BT42 1AA"
+      email:
+        description: "Send to (leave blank to only build the preview)"
+        required: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - name: Mask the address
+        working-directory: .
+        run: |
+          addr=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
+          if [ -n "$addr" ]; then echo "::add-mask::$addr"; fi
+
+      - uses: actions/checkout@v4
+      - name: Restore the database from the data branch
+        run: |
+          mkdir -p data
+          git fetch --depth 1 origin data
+          git --work-tree=data checkout FETCH_HEAD -- . && git reset -q
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: backend/uv.lock }
+      - run: uv sync --frozen
+      - id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+
+      - name: Build or send
+        env:
+          CERVITAS_FRONTEND_URL: ${{ steps.pages.outputs.base_url }}
+          CERVITAS_EMAIL_FROM: ${{ vars.CERVITAS_EMAIL_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          POSTCODE: ${{ inputs.postcode }}
+        run: |
+          addr=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
+          if [ -z "$addr" ]; then
+            uv run cervitas digest --preview "$POSTCODE"
+            exit 0
+          fi
+          if [ -z "$RESEND_API_KEY" ] && [ -z "$SMTP_HOST" ]; then
+            echo "::error::Add a RESEND_API_KEY secret, or SMTP_HOST/SMTP_USER/SMTP_PASSWORD secrets, to send real email."
+            exit 1
+          fi
+          uv run cervitas digest --send-sample "$addr" --postcode "$POSTCODE"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.email == ''
+        with:
+          name: sample-email
+          path: backend/data/outbox/preview.html

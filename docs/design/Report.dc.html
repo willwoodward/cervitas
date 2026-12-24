@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report a problem</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&display=swap">
+<style>
+body{margin:0;background:#FAFAF7}
+a{color:#1B45AD}a:hover{color:#0F172A}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #2257D6;outline-offset:3px}
+.lift{transition:transform .25s ease,box-shadow .25s ease}.lift:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(15,23,42,.10)}
+@media (prefers-reduced-motion:reduce){.lift,.lift:hover{transition:none;transform:none}}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; background: #FAFAF7; color: #0F172A; font-family: 'Atkinson Hyperlegible Next', Verdana, sans-serif; font-size: 18px; line-height: 1.55">
+<div style="position: absolute; left: 0; top: 0; width: 100%; height: 6px; background: #2257D6"></div>
+<dc-import name="Header" active="none" hint-size="100%,88px"></dc-import>
+<main style="position: relative">
+<section style="padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px, 4vw, 56px); padding-top: 32px; padding-bottom: 104px">
+<div style="max-width: 1328px; margin: 0 auto; position: relative; max-width: 820px; display: flex; flex-direction: column; gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 14px"><h1 style="margin: 0; font-family: 'Bricolage Grotesque', Verdana, sans-serif; font-weight: 700; font-size: clamp(38px, 5vw, 68px); line-height: 1; letter-spacing: -0.035em; text-wrap: balance">Spotted a mistake?</h1><p style="margin: 0; font-size: 21px; line-height: 1.5; color: #334155; max-width: 40em">Tell us and we’ll fix it. We list what we got wrong on our <a href="Corrections.dc.html">corrections page</a>.</p></div>
+<p style="margin: 0; padding: 18px 22px; border-radius: 18px; background: #FDF0D0">Need to report a pothole, a missed bin or a crime? We can’t do that, but <a href="Understand.dc.html" style="font-weight: 700">we can show you who to contact</a>.</p>
+<sc-if value="{{ form }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 26px">
+<div role="group" aria-label="What is the problem?" style="display: flex; flex-direction: column; gap: 10px"><p style="margin: 0; font-weight: 700; font-size: 19px">What’s the problem?</p><div style="display: flex; flex-wrap: wrap; gap: 10px"><sc-for list="{{ kinds }}" as="t" hint-placeholder-count="4"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 6px 8px; border-radius: 999px; font: 600 18px 'Atkinson Hyperlegible Next', Verdana, sans-serif; cursor: pointer; text-align: left; padding: 6px 20px; border: 2px solid {{ t.bd }}; background: {{ t.bg }}; color: #0F172A">{{ t.label }}</button></sc-for></div></div>
+<div><label for="m" style="display: block; font-weight: 700; font-size: 19px; padding-bottom: 6px">Tell us what’s wrong</label><p style="margin: -4px 0 8px; color: #475569">If you can, say which page it’s on.</p><textarea id="m" rows="6" value="{{ msg }}" onChange="{{ onMsg }}" style="box-sizing: border-box; width: 100%; min-height: 56px; padding: 0 16px; border: 1px solid #8A97A6; border-radius: 14px; background: #FFFFFF; color: #0F172A; font: 500 19px 'Atkinson Hyperlegible Next', Verdana, sans-serif; padding: 14px 16px; line-height: 1.5; resize: vertical"></textarea></div><div><label for="re" style="display: block; font-weight: 700; font-size: 19px; padding-bottom: 6px">Your email address (you can leave this blank)</label><p style="margin: -4px 0 8px; color: #475569">Only if you’d like a reply.</p><input id="re" type="email" autocomplete="email" style="box-sizing: border-box; width: 100%; min-height: 56px; padding: 0 16px; border: 1px solid #8A97A6; border-radius: 14px; background: #FFFFFF; color: #0F172A; font: 500 19px 'Atkinson Hyperlegible Next', Verdana, sans-serif"></div>
+<p role="alert" style="margin: 0; font-weight: 700; color: #A12A12">{{ err }}</p>
+<button type="button" onClick="{{ send }}" style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 56px; padding: 0 28px; border: 0; border-radius: 16px; background: #2257D6; color: #FFFFFF; font: 700 19px 'Atkinson Hyperlegible Next', Verdana, sans-serif; text-decoration: none; cursor: pointer; align-self: flex-start; min-height: 64px; font-size: 21px">Send</button></div></sc-if>
+<sc-if value="{{ done }}" hint-placeholder-val="{{ false }}"><div style="box-sizing: border-box; background: #FFFFFF; border: 1px solid #DDE1DC; border-radius: 24px; padding: 36px"><h2 style="margin: 0; font-family: 'Bricolage Grotesque', Verdana, sans-serif; font-weight: 700; font-size: clamp(27px, 2.6vw, 36px); line-height: 1.1; letter-spacing: -0.025em">Thank you</h2><p style="margin: 10px 0 0; font-size: 20px">A real person will read this and check the official source.</p></div></sc-if>
+</div>
+</section>
+</main>
+<dc-import name="Footer" hint-size="100%,480px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1692}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { k: 0, msg: '', err: '', done: false }; }
+renderVals() {
+const NOW = Date.UTC(2026, 11, 24);
+const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const days = (iso) => Math.round((Date.parse(iso + 'T00:00:00Z') - NOW) / 864e5);
+const fmt = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+const closes = (iso) => { const n = days(iso); if (n < 0) return { pill: 'Closed', pillBg: '#E8EBEA', pillFg: '#475569' }; const t = n === 0 ? 'Closes today' : n === 1 ? 'Closes tomorrow' : 'Closes in ' + n + ' days'; return n <= 14 ? { pill: t, pillBg: '#FBDDD2', pillFg: '#8A2A10' } : { pill: t, pillBg: '#E3ECFD', pillFg: '#1B45AD' }; };
+const seg = (on) => ({ bg: on ? '#0F172A' : 'transparent', fg: on ? '#FFFFFF' : '#0F172A', on: on ? 'true' : 'false' });
+const chip = (on) => ({ bg: on ? '#E3ECFD' : '#FFFFFF', bd: on ? '#2257D6' : '#B8C1BE', on: on ? 'true' : 'false' });
+const s = this.state;
+return { kinds: ['A wrong date or place', 'Hard to understand', 'Something is missing', 'Something else'].map((label, i) => ({ label, ...chip(i === s.k), pick: () => this.setState({ k: i }) })), msg: s.msg, onMsg: (e) => this.setState({ msg: e.target.value, err: '' }), err: s.err, form: !s.done, done: s.done, send: () => this.setState(s.msg.trim() ? { done: true } : { err: 'Please write a few words about what’s wrong.' }) };
+}
+}
+</script>
+</body>
+</html>

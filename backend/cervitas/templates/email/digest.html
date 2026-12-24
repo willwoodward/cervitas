@@ -1,0 +1,104 @@
+{%- set BODY = "'Atkinson Hyperlegible Next', Verdana, Geneva, Arial, sans-serif" -%}
+{%- set DISPLAY = "'Bricolage Grotesque', 'Atkinson Hyperlegible Next', Verdana, Geneva, Arial, sans-serif" -%}
+<!doctype html>
+<html lang="en-GB" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light">
+<meta name="x-apple-disable-message-reformatting">
+<title>{{ subject }}</title>
+<!--[if !mso]><!-->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,700&amp;display=swap" rel="stylesheet">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,700&display=swap');
+</style>
+<!--<![endif]-->
+<!--[if mso]><style>td,h1,h2,p,a,span,strong{font-family:Verdana,Arial,sans-serif !important}</style><![endif]-->
+<style>
+  body{margin:0;padding:0;background:#EEF1EC;-webkit-text-size-adjust:100%}
+  a{color:#1B45AD}
+  @media (max-width:680px){
+    .wrap{width:100% !important}
+    .pad{padding-left:20px !important;padding-right:20px !important}
+    .hdr img{width:100% !important;height:auto !important}
+    h1{font-size:25px !important;line-height:32px !important}
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#EEF1EC">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">{{ preheader }}&#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#EEF1EC" style="background:#EEF1EC">
+<tr><td align="center" style="padding:32px 12px">
+<table role="presentation" class="wrap" width="640" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:640px;max-width:640px;background:#FFFFFF;border-collapse:separate;border-radius:24px;overflow:hidden">
+
+  <tr><td class="hdr" style="padding:0;background:#2257D6;line-height:0">
+    <a href="{{ frontend }}"><img src="{{ assets }}/header.png" width="640" height="150" alt="Cervitas NI: what’s happening where you live" style="display:block;width:640px;height:150px;border:0;color:#FFFFFF;font-family:{{ BODY }};font-size:28px;font-weight:bold;background:#2257D6"></a>
+  </td></tr>
+
+  <tr><td class="pad" style="padding:32px 32px 0;font-family:{{ BODY }};color:#0F172A">
+    <h1 style="margin:0;font-family:{{ DISPLAY }};font-size:30px;line-height:38px;font-weight:700;letter-spacing:-0.4px">Here’s your {{ cadence }} Cervitas summary for {{ place }}</h1>
+    <p style="margin:12px 0 0;font-size:17px;line-height:27px;color:#334155">{{ intro }}</p>
+  </td></tr>
+
+  <tr><td class="pad" style="padding:22px 32px 0">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td bgcolor="#2257D6" style="background:#2257D6;border-radius:14px;padding:15px 28px;font-family:{{ BODY }};font-size:17px;font-weight:700">
+        <a href="{{ map_url }}" style="color:#FFFFFF;text-decoration:none">View on the map</a>
+      </td>
+    </tr></table>
+  </td></tr>
+
+  {% for s in sections %}
+  <tr><td class="pad" style="padding:30px 32px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="padding:0 0 12px">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td width="54" valign="middle"><img src="{{ assets }}/icon-{{ s.kind }}.png" width="42" height="42" alt="" style="display:block;border:0"></td>
+          <td valign="middle" style="font-family:{{ DISPLAY }};font-size:22px;line-height:28px;font-weight:700;color:#0F172A">{{ s.label }}</td>
+        </tr></table>
+      </td></tr>
+      {% if s.note %}<tr><td style="padding:0 0 10px;font-family:{{ BODY }};font-size:16px;line-height:24px;color:#475569">{{ s.note }}</td></tr>{% endif %}
+      {% for it in s["items"] %}
+        {% if it.group and (loop.first or it.group != s["items"][loop.index0 - 1].group) %}
+        <tr><td style="padding:12px 0 8px;font-family:{{ BODY }};font-size:16px;font-weight:700;color:#0F172A">{{ it.group }}</td></tr>
+        {% endif %}
+        <tr><td style="padding:14px 0;border-top:1px solid #E4E8E4;font-family:{{ BODY }};font-size:16px;line-height:24px;color:#334155">
+          <a href="{{ it.url }}" style="color:#1B45AD;font-size:17px;font-weight:700;text-decoration:underline">{{ it.title }}</a><br>
+          {{ it.line }}{% if it.strong %} <strong style="color:#0F172A">{{ it.strong }}</strong>{% endif %}
+          {% if it.links %}<br>{% for l in it.links %}<a href="{{ l.url }}" style="color:#1B45AD;line-height:32px">{{ l.label }}</a>{% if not loop.last %} &nbsp; {% endif %}{% endfor %}{% endif %}
+        </td></tr>
+      {% endfor %}
+      <tr><td style="padding:4px 0 0;font-family:{{ BODY }};font-size:16px;line-height:44px">
+        <a href="{{ s.href }}" style="color:#1B45AD;font-weight:700">{{ s.all }}{% if s.more %} ({{ s.more }} more){% endif %}</a>
+      </td></tr>
+    </table>
+  </td></tr>
+  {% endfor %}
+
+  {% if not sections %}
+  <tr><td class="pad" style="padding:30px 32px 0;font-family:{{ BODY }};font-size:17px;line-height:27px;color:#334155">A quiet week: nothing new near you. We’ll be back next Sunday.</td></tr>
+  {% endif %}
+
+  <tr><td class="pad" style="padding:30px 32px 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td bgcolor="#FDF0D0" style="background:#FDF0D0;border-radius:16px;padding:22px 24px;font-family:{{ BODY }};font-size:16px;line-height:25px;color:#0F172A">
+        <strong style="font-size:18px">{% if corrections %}Corrections{% else %}Spotted a mistake?{% endif %}</strong><br>
+        {% for c in corrections %}{{ c.title or "An item" }}: {{ c.public_note }}<br>{% else %}We gather this from public websites and we’re only human. If something looks wrong, we’ll put it right and say so.<br>{% endfor %}
+        <a href="{{ frontend }}/report" style="color:#1B45AD;font-weight:700;line-height:40px">{% if corrections %}Spotted a mistake? Tell us{% else %}Tell us{% endif %}</a>
+      </td>
+    </tr></table>
+  </td></tr>
+
+  <tr><td class="pad" style="padding:30px 32px 36px;font-family:{{ BODY }};font-size:15px;line-height:24px;color:#475569">
+    <p style="margin:0;padding-top:22px;border-top:1px solid #D5DAD6">{% if sample %}This is a sample, sent because someone asked for one at Cervitas NI for {{ postcode }}. You haven’t been signed up.{% else %}You get this because you signed up for {{ postcode }}.{% endif %}</p>
+    <p style="margin:8px 0 0">{% if sample %}<a href="{{ frontend }}/subscribe?postcode={{ postcode|urlencode }}" style="color:#1B45AD">Get it every week</a>{% else %}<a href="{{ frontend }}/preferences?token={{ token }}" style="color:#1B45AD">Change what you get</a> &nbsp; <a href="{{ frontend }}/preferences?token={{ token }}&amp;unsubscribe=1" style="color:#1B45AD">Unsubscribe</a>{% endif %}</p>
+    <p style="margin:8px 0 0">Cervitas NI is independent: not part of any council, department or party. We always link to the official page.{% if postal_address %} {{ postal_address }}{% endif %}</p>
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

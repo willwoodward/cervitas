@@ -1,0 +1,27 @@
+# Data lives on the `data` branch (written by the Update workflow), never on main.
+backend/data/
+site/public/data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Tooling
+.venv/
+node_modules/
+dist/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+
+# OS / editor / logs
+.DS_Store
+Thumbs.db
+Zone.Identifier
+*:Zone.Identifier
+.vscode/
+.idea/
+*.log
+*.tsbuildinfo

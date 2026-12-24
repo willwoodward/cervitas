@@ -1,0 +1,412 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T20:30:00Z"
+ },
+ "title": "Cervitas NI",
+ "launch": {
+  "view": "canvas",
+  "page": "site"
+ },
+ "pages": [
+  {
+   "id": "site",
+   "name": "Website"
+  },
+  {
+   "id": "phone",
+   "name": "Phone"
+  },
+  {
+   "id": "ideas",
+   "name": "Ideas"
+  },
+  {
+   "id": "team",
+   "name": "Email and editor"
+  },
+  {
+   "id": "parts",
+   "name": "Components"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 3947,
+   "title": "Home",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Area.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 3398,
+   "title": "Your area",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Map.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Explore map",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Consultations.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 2316,
+   "title": "Consultation Finder",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Consultation.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 1856,
+   "title": "Consultation detail",
+   "page": "site",
+   "expand": "fill"
+  },
+  "Funding.dc.html": {
+   "x": 7600,
+   "y": 0,
+   "w": 1440,
+   "h": 2250,
+   "title": "Funding Finder",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Councils.dc.html": {
+   "x": 0,
+   "y": 4407,
+   "w": 1440,
+   "h": 1728,
+   "title": "All councils",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Council.dc.html": {
+   "x": 1520,
+   "y": 4407,
+   "w": 1440,
+   "h": 2586,
+   "title": "Council page",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Understand.dc.html": {
+   "x": 3040,
+   "y": 4407,
+   "w": 1440,
+   "h": 3140,
+   "title": "Understand",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "About.dc.html": {
+   "x": 4560,
+   "y": 4407,
+   "w": 1440,
+   "h": 2284,
+   "title": "About and sources",
+   "page": "site",
+   "expand": "fill"
+  },
+  "Corrections.dc.html": {
+   "x": 6080,
+   "y": 4407,
+   "w": 1440,
+   "h": 1390,
+   "title": "Corrections",
+   "page": "site",
+   "expand": "fill"
+  },
+  "Subscribe.dc.html": {
+   "x": 0,
+   "y": 8007,
+   "w": 1440,
+   "h": 1320,
+   "title": "Subscribe",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Organisation.dc.html": {
+   "x": 1520,
+   "y": 8007,
+   "w": 1440,
+   "h": 1892,
+   "title": "Organisation workspace",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Preferences.dc.html": {
+   "x": 3040,
+   "y": 8007,
+   "w": 1440,
+   "h": 1880,
+   "title": "Preferences",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "SubmitEvent.dc.html": {
+   "x": 4560,
+   "y": 8007,
+   "w": 1440,
+   "h": 1850,
+   "title": "Add an event",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Report.dc.html": {
+   "x": 6080,
+   "y": 8007,
+   "w": 1440,
+   "h": 1692,
+   "title": "Report a problem",
+   "page": "site",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "PhoneHome.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 7265,
+   "title": "Home, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneArea.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 6998,
+   "title": "Your area, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneMap.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Explore map, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneConsultations.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 4830,
+   "title": "Consultations, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneSubscribe.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 2140,
+   "title": "Subscribe, phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "IdeaContours.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1330,
+   "title": "A. Contour lines",
+   "page": "ideas"
+  },
+  "IdeaPaper.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1330,
+   "title": "B. Cut paper",
+   "page": "ideas"
+  },
+  "IdeaDots.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1330,
+   "title": "C. Lights on",
+   "page": "ideas"
+  },
+  "Email.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 720,
+   "h": 3064,
+   "title": "Weekly email",
+   "page": "team"
+  },
+  "Admin.dc.html": {
+   "x": 800,
+   "y": 0,
+   "w": 1440,
+   "h": 1846,
+   "title": "Editor dashboard",
+   "page": "team",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Header.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 88,
+   "title": "Site header",
+   "page": "parts"
+  },
+  "Footer.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 480,
+   "title": "Site footer",
+   "page": "parts"
+  },
+  "ItemRow.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 640,
+   "h": 112,
+   "title": "Item row",
+   "page": "parts"
+  },
+  "TypeIcon.dc.html": {
+   "x": 3760,
+   "y": 0,
+   "w": 48,
+   "h": 48,
+   "title": "Type icon",
+   "page": "parts"
+  },
+  "Contours.dc.html": {
+   "x": 3888,
+   "y": 0,
+   "w": 804,
+   "h": 660,
+   "title": "Contour map",
+   "page": "parts"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Area.dc.html",
+  "Map.dc.html",
+  "Consultations.dc.html",
+  "Consultation.dc.html",
+  "Funding.dc.html",
+  "Councils.dc.html",
+  "Council.dc.html",
+  "Understand.dc.html",
+  "About.dc.html",
+  "Corrections.dc.html",
+  "Subscribe.dc.html",
+  "Organisation.dc.html",
+  "Preferences.dc.html",
+  "SubmitEvent.dc.html",
+  "Report.dc.html",
+  "PhoneHome.dc.html",
+  "PhoneArea.dc.html",
+  "PhoneMap.dc.html",
+  "PhoneConsultations.dc.html",
+  "PhoneSubscribe.dc.html",
+  "IdeaContours.dc.html",
+  "IdeaPaper.dc.html",
+  "IdeaDots.dc.html",
+  "Email.dc.html",
+  "Admin.dc.html",
+  "Header.dc.html",
+  "Footer.dc.html",
+  "ItemRow.dc.html",
+  "TypeIcon.dc.html",
+  "Contours.dc.html"
+ ],
+ "notes": {
+  "site0": {
+   "x": 0,
+   "y": -260,
+   "text": "Look around",
+   "kind": "title1",
+   "maxW": 9040,
+   "page": "site"
+  },
+  "site1": {
+   "x": 0,
+   "y": 4147,
+   "text": "Councils and how things work",
+   "kind": "title1",
+   "maxW": 7520,
+   "page": "site"
+  },
+  "site2": {
+   "x": 0,
+   "y": 7747,
+   "text": "Take part",
+   "kind": "title1",
+   "maxW": 7520,
+   "page": "site"
+  },
+  "phone0": {
+   "x": 0,
+   "y": -260,
+   "text": "On a phone",
+   "kind": "title1",
+   "maxW": 2270,
+   "page": "phone"
+  },
+  "ideas0": {
+   "x": 0,
+   "y": -260,
+   "text": "New look: three ideas to compare with the current home page",
+   "kind": "title1",
+   "maxW": 4480,
+   "page": "ideas"
+  },
+  "team0": {
+   "x": 0,
+   "y": -260,
+   "text": "Weekly email and editor tools",
+   "kind": "title1",
+   "maxW": 2240,
+   "page": "team"
+  },
+  "parts0": {
+   "x": 0,
+   "y": -260,
+   "text": "Shared parts",
+   "kind": "title1",
+   "maxW": 4692,
+   "page": "parts"
+  }
+ },
+ "designSystems": []
+}

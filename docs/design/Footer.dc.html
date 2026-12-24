@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Site footer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&display=swap">
+<style>
+body{margin:0}
+@keyframes sway1{30%{transform:translateX(-44px)}70%{transform:translateX(26px)}}
+@keyframes sway2{30%{transform:translateX(38px)}70%{transform:translateX(-30px)}}
+@keyframes sway3{30%{transform:translateX(-28px)}70%{transform:translateX(34px)}}
+.sway path{animation:sway1 4.8s ease-in-out 1}.sway path:nth-child(2){animation-name:sway2}.sway path:nth-child(3){animation-name:sway3}
+@media (prefers-reduced-motion:reduce){.sway path{animation:none}}
+</style>
+</helmet>
+<footer style="position: relative; box-sizing: border-box; width: 100%; padding: 72px clamp(16px, 4vw, 56px) 40px; background: #0F172A; color: #FFFFFF; font-family: 'Atkinson Hyperlegible Next', Verdana, sans-serif; font-size: 17px; line-height: 1.5">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: 84px; overflow: hidden"><svg ref="{{ wavesRef }}" class="{{ sway }}" viewBox="0 0 1440 110" preserveAspectRatio="none" style="position: absolute; left: 50%; bottom: -1px; width: 108%; min-width: 1190px; height: 84px; transform: translateX(-50%)"><path d="M0 111L0 27.8L12 26.2L24 24.8L36 23.5L48 22.5L60 21.6L72 21.0L84 20.5L96 20.3L108 20.3L120 20.4L132 20.8L144 21.2L156 21.9L168 22.6L180 23.5L192 24.5L204 25.5L216 26.5L228 27.6L240 28.6L252 29.6L264 30.6L276 31.5L288 32.3L300 33.1L312 33.7L324 34.2L336 34.6L348 34.9L360 35.1L372 35.1L384 35.1L396 34.9L408 34.7L420 34.4L432 34.1L444 33.7L456 33.4L468 33.0L480 32.7L492 32.4L504 32.2L516 32.1L528 32.1L540 32.2L552 32.5L564 32.9L576 33.5L588 34.2L600 35.1L612 36.1L624 37.4L636 38.7L648 40.2L660 41.9L672 43.6L684 45.5L696 47.4L708 49.4L720 51.4L732 53.4L744 55.4L756 57.3L768 59.1L780 60.9L792 62.5L804 64.0L816 65.3L828 66.4L840 67.3L852 68.1L864 68.6L876 68.8L888 68.9L900 68.7L912 68.3L924 67.6L936 66.8L948 65.8L960 64.6L972 63.2L984 61.7L996 60.1L1008 58.4L1020 56.7L1032 54.9L1044 53.1L1056 51.3L1068 49.6L1080 47.9L1092 46.3L1104 44.8L1116 43.4L1128 42.1L1140 41.0L1152 40.0L1164 39.1L1176 38.4L1188 37.9L1200 37.5L1212 37.2L1224 37.1L1236 37.0L1248 37.1L1260 37.2L1272 37.4L1284 37.6L1296 37.9L1308 38.1L1320 38.3L1332 38.5L1344 38.6L1356 38.7L1368 38.6L1380 38.5L1392 38.2L1404 37.8L1416 37.3L1428 36.7L1440 35.9L1440 111Z" fill="#C9DBFA"></path><path d="M0 111L0 59.0L12 59.2L24 59.4L36 59.4L48 59.4L60 59.2L72 59.0L84 58.8L96 58.5L108 58.1L120 57.8L132 57.5L144 57.2L156 56.9L168 56.7L180 56.6L192 56.6L204 56.7L216 56.9L228 57.3L240 57.8L252 58.4L264 59.2L276 60.1L288 61.2L300 62.4L312 63.7L324 65.1L336 66.6L348 68.2L360 69.8L372 71.5L384 73.2L396 74.9L408 76.5L420 78.1L432 79.6L444 81.1L456 82.4L468 83.6L480 84.6L492 85.4L504 86.1L516 86.6L528 86.9L540 87.0L552 86.9L564 86.6L576 86.1L588 85.4L600 84.5L612 83.5L624 82.3L636 81.0L648 79.6L660 78.1L672 76.6L684 75.0L696 73.4L708 71.8L720 70.2L732 68.6L744 67.1L756 65.7L768 64.4L780 63.2L792 62.2L804 61.2L816 60.4L828 59.7L840 59.2L852 58.8L864 58.5L876 58.4L888 58.3L900 58.4L912 58.5L924 58.7L936 59.0L948 59.3L960 59.6L972 59.9L984 60.1L996 60.4L1008 60.5L1020 60.6L1032 60.6L1044 60.6L1056 60.4L1068 60.1L1080 59.7L1092 59.2L1104 58.6L1116 57.9L1128 57.0L1140 56.1L1152 55.2L1164 54.1L1176 53.0L1188 51.9L1200 50.8L1212 49.7L1224 48.6L1236 47.6L1248 46.7L1260 45.9L1272 45.2L1284 44.6L1296 44.1L1308 43.9L1320 43.8L1332 43.8L1344 44.1L1356 44.6L1368 45.2L1380 46.0L1392 47.0L1404 48.2L1416 49.6L1428 51.0L1440 52.7L1440 111Z" fill="#7BA3EC"></path><path d="M0 111L0 97.0L12 98.1L24 99.1L36 100.0L48 100.8L60 101.5L72 102.1L84 102.5L96 102.8L108 103.0L120 103.0L132 102.8L144 102.5L156 102.1L168 101.5L180 100.8L192 100.0L204 99.1L216 98.0L228 96.9L240 95.8L252 94.6L264 93.3L276 92.1L288 90.8L300 89.6L312 88.4L324 87.3L336 86.2L348 85.2L360 84.3L372 83.5L384 82.8L396 82.2L408 81.7L420 81.3L432 81.0L444 80.8L456 80.7L468 80.7L480 80.8L492 80.9L504 81.1L516 81.3L528 81.5L540 81.8L552 82.0L564 82.3L576 82.5L588 82.7L600 82.8L612 82.9L624 82.9L636 82.8L648 82.6L660 82.4L672 82.1L684 81.7L696 81.2L708 80.6L720 80.0L732 79.4L744 78.6L756 77.9L768 77.1L780 76.4L792 75.6L804 74.9L816 74.2L828 73.5L840 73.0L852 72.5L864 72.1L876 71.8L888 71.7L900 71.6L912 71.7L924 72.0L936 72.4L948 72.9L960 73.5L972 74.3L984 75.2L996 76.3L1008 77.4L1020 78.6L1032 79.9L1044 81.3L1056 82.7L1068 84.1L1080 85.6L1092 87.0L1104 88.5L1116 89.8L1128 91.2L1140 92.4L1152 93.6L1164 94.6L1176 95.6L1188 96.4L1200 97.1L1212 97.7L1224 98.2L1236 98.5L1248 98.7L1260 98.7L1272 98.7L1284 98.5L1296 98.2L1308 97.8L1320 97.4L1332 96.9L1344 96.3L1356 95.7L1368 95.1L1380 94.4L1392 93.8L1404 93.2L1416 92.7L1428 92.2L1440 91.7L1440 111Z" fill="#2257D6"></path></svg></div>
+<div style="max-width: 1328px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px">
+<div style="display: flex; flex-wrap: wrap; gap: 36px clamp(16px, 4vw, 56px)">
+<div style="flex: 2 1 320px; display: flex; flex-direction: column; gap: 14px">
+<p style="margin: 0; font-family: 'Bricolage Grotesque', Verdana, sans-serif; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; max-width: 15ch">What is there to lose in helping others?</p>
+<p style="margin: 0; color: #CBD5E1; max-width: 38ch">Cervitas NI brings public notices from across Northern Ireland into one place.</p>
+</div>
+<nav aria-label="Find things" style="flex: 1 1 150px; display: flex; flex-direction: column">
+<strong style="padding-bottom: 6px">Find things</strong>
+<a href="Area.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Your area</a>
+<a href="Consultations.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Consultations</a>
+<a href="Funding.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Funding</a>
+<a href="Map.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Map</a>
+<a href="Councils.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">All 11 councils</a>
+</nav>
+<nav aria-label="Take part" style="flex: 1 1 150px; display: flex; flex-direction: column">
+<strong style="padding-bottom: 6px">Take part</strong>
+<a href="Subscribe.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Weekly email</a>
+<a href="Preferences.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Change your email settings</a>
+<a href="SubmitEvent.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Add an event</a>
+<a href="Organisation.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">For organisations</a>
+<a href="Report.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Report a problem</a>
+</nav>
+<nav aria-label="About" style="flex: 1 1 150px; display: flex; flex-direction: column">
+<strong style="padding-bottom: 6px">About</strong>
+<a href="Understand.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Who does what in NI</a>
+<a href="About.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">About and our sources</a>
+<a href="Corrections.dc.html" style="padding: 10px 0; color: #CBD5E1; text-decoration: none">Corrections</a>
+</nav>
+</div>
+<p style="margin: 0; padding-top: 24px; border-top: 1px solid #334155; color: #CBD5E1; font-size: 16px">Cervitas NI is independent. We are not part of any council, department or political party.</p>
+</div>
+</footer>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":480}}'>
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+this.state = { seen: false };
+this.wavesRef = (el) => { this.waves = el; };
+}
+componentDidMount() {
+if (!this.waves || !window.IntersectionObserver) return;
+this.watch = new IntersectionObserver((es) => { const on = es[es.length - 1].isIntersecting; if (on !== this.state.seen) this.setState({ seen: on }); }, { threshold: 0.4 });
+this.watch.observe(this.waves);
+}
+componentWillUnmount() { if (this.watch) this.watch.disconnect(); }
+renderVals() { return { wavesRef: this.wavesRef, sway: this.state.seen ? 'sway' : '' }; }
+}
+</script>
+</body>
+</html>

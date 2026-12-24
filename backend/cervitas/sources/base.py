@@ -1,0 +1,59 @@
+"""Source ("rake") base class and registry."""
+
+from __future__ import annotations
+
+import logging
+import time
+import traceback
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+from .. import db
+from ..items import Item, upsert
+
+log = logging.getLogger("cervitas.sources")
+
+
+@dataclass
+class Source:
+    id: str
+    name: str  # publisher name shown to users, e.g. "Department for Infrastructure"
+    url: str  # human-facing homepage for the source
+    kind: str  # item type it mostly produces
+    fetch: Callable[[], Iterable[Item]]
+    every_hours: float = 6
+    group: str = "core"
+    hidden_by_default: bool = False
+
+
+REGISTRY: dict[str, Source] = {}
+
+
+def register(src: Source) -> Source:
+    if src.id in REGISTRY:
+        raise ValueError(f"duplicate source id {src.id}")
+    REGISTRY[src.id] = src
+    return src
+
+
+def run_source(src: Source) -> dict:
+    t0 = time.monotonic()
+    ok, err, count = True, None, 0
+    try:
+        items = list(src.fetch())
+        count = upsert(items, hidden_by_default=src.hidden_by_default)
+    except Exception as e:  # one broken site must never stop the others
+        ok, err = False, f"{type(e).__name__}: {e}"
+        log.warning("source %s failed: %s\n%s", src.id, err, traceback.format_exc(limit=3))
+    dur = round(time.monotonic() - t0, 2)
+    with db.tx() as c:
+        c.execute(
+            """INSERT INTO sources(id,name,url,type,last_run_at,last_ok,last_error,last_count,duration_s)
+               VALUES(?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(id) DO UPDATE SET name=excluded.name, url=excluded.url, type=excluded.type,
+               last_run_at=excluded.last_run_at, last_ok=excluded.last_ok, last_error=excluded.last_error,
+               last_count=CASE WHEN excluded.last_ok=1 THEN excluded.last_count ELSE sources.last_count END,
+               duration_s=excluded.duration_s""",
+            (src.id, src.name, src.url, src.kind, db.now_iso(), int(ok), err, count, dur),
+        )
+    return {"id": src.id, "ok": ok, "count": count, "error": err, "seconds": dur}
