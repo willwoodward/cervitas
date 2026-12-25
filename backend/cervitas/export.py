@@ -53,6 +53,7 @@ def _round_coords(obj, places: int = 5):
 # Fields only the item page shows (it loads each item's own file), so the map download can skip them.
 _MAP_DROP_EXTRA = {
     "received",
+    "source_title",
     "application_status",
     "application_type",
     "decision_date",

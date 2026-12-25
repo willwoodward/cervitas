@@ -43,6 +43,8 @@ HTTP_TIMEOUT = float(os.getenv("CERVITAS_HTTP_TIMEOUT", "40"))
 # an `ant auth login` profile). With neither, items keep the source's own summary.
 LLM_ENABLED = os.getenv("CERVITAS_LLM", "auto")  # auto | on | off
 LLM_PROVIDER = os.getenv("CERVITAS_LLM_PROVIDER") or ("openai" if os.getenv("OPENAI_API_KEY") else "anthropic")
+# Most items summarised per run (daily cap). Raise it for a one-off backfill.
+ENRICH_LIMIT = int(os.getenv("CERVITAS_ENRICH_LIMIT") or 300)
 LLM_MODEL = os.getenv("CERVITAS_LLM_MODEL") or ("gpt-6-luna" if LLM_PROVIDER == "openai" else "claude-opus-5-6")
 
 # Email

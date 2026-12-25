@@ -10,7 +10,7 @@ import type { Map3DHandle } from '../components/Map3D'
 
 // The list only draws this many rows at first: rebuilding a long list after every pan was what made
 // scrolling the map feel sticky.
-const LIST_PAGE = 40
+const LIST_PAGE = 20
 
 const Map3D = lazy(() => import('../components/Map3D'))
 const can3d = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')) } catch { return false } })()

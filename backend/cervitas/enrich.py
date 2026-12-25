@@ -20,7 +20,7 @@ from .topics import TOPICS
 
 log = logging.getLogger("cervitas.enrich")
 
-ENRICH_TYPES = ("consultation", "funding", "event")
+ENRICH_TYPES = ("consultation", "funding", "event", "planning")
 # Requests stay small: the instructions are ~260 tokens and each item is capped (title 300, text 1,800
 # characters), so a batch of 12 is ~1.5k tokens typically and ~7k at most. Prompt caching only applies
 # to a shared prefix of 1,024+ tokens, which this never reaches; prompt_cache_key below is there so it
@@ -40,6 +40,16 @@ rarely go online. For each item you are given, produce:
 - local_areas: NI council areas or towns this item is specifically about. Empty list if it applies
   NI-wide or UK-wide.
 - audience: "citizens", "organisations" or "both".
+- short_title: empty string, except for planning applications (below).
+
+Planning applications (type "planning") come with the official proposal wording and an address.
+- short_title: at most 9 words saying what is proposed and where (street and town), in sentence case,
+  e.g. "House extension on Berryhill Road, Strabane" or "12 new homes off Main Street, Ballyclare".
+  Drop words like "Proposed", reference numbers and admin notes such as "(Additional drawings received)"
+  or "(Amended visibility splays)".
+- summary: what is proposed in everyday words, where, and its scale (number of homes, storeys) if stated.
+  Never say or hint whether it will be approved.
+- who_affected: usually the neighbours, e.g. "Neighbours on Berryhill Road"; wider if it is large.
 
 Return exactly one result per input item, with the same id."""
 
@@ -51,6 +61,7 @@ class Enriched(BaseModel):
     topics: list[str] = Field(default_factory=list)
     local_areas: list[str] = Field(default_factory=list)
     audience: str = "both"
+    short_title: str = ""
 
 
 class Batch(BaseModel):
@@ -128,7 +139,8 @@ def _ask_anthropic(client, text: str) -> Batch | None:
     return resp.parsed_output
 
 
-def run(limit: int = 300) -> dict:
+def run(limit: int | None = None) -> dict:
+    limit = limit or config.ENRICH_LIMIT
     rows = db.query(
         f"SELECT id, type, title, summary, body, extra FROM items WHERE enriched=0 AND hidden=0 "
         f"AND type IN ({','.join('?' * len(ENRICH_TYPES))}) "
@@ -153,6 +165,7 @@ def run(limit: int = 300) -> dict:
                 "title": truncate(r["title"] or "", 300),
                 "text": truncate(clean_text(r["body"]) or r["summary"] or "", 1800),
                 "published_by": json.loads(r["extra"] or "{}").get("body_name"),
+                **_planning_facts(r),
             }
             for r in chunk
         ]
@@ -184,11 +197,18 @@ def run(limit: int = 300) -> dict:
                         "audience": e.audience,
                     }
                 )
+                # Planning gets a plain-English title; the official wording stays in extra.source_title
+                # (and extra.proposal) for the notice's own page.
+                title = r["title"]
+                if r["type"] == "planning" and e.short_title.strip():
+                    extra["source_title"] = r["title"]
+                    title = truncate(e.short_title.strip().rstrip("."), 90)
                 council = next((m for m in (match(a) for a in e.local_areas) if m), None)
                 c.execute(
-                    "UPDATE items SET summary=?, topics=CASE WHEN ?='[]' THEN topics ELSE ? END, extra=?, enriched=1, "
-                    "council_slug=coalesce(council_slug, ?) WHERE id=?",
+                    "UPDATE items SET title=?, summary=?, topics=CASE WHEN ?='[]' THEN topics ELSE ? END, extra=?, "
+                    "enriched=1, council_slug=coalesce(council_slug, ?) WHERE id=?",
                     (
+                        title,
                         truncate(e.summary, 320),
                         json.dumps(topics),
                         json.dumps(topics),
@@ -197,5 +217,16 @@ def run(limit: int = 300) -> dict:
                         r["id"],
                     ),
                 )
+                # Keep both wordings searchable.
+                if title != r["title"]:
+                    c.execute("UPDATE items_fts SET title=? WHERE id=?", (f"{title} {r['title']}", r["id"]))
                 done += 1
     return {"enriched": done}
+
+
+def _planning_facts(r) -> dict:
+    """Extra context for planning applications: the full address and where the application stands."""
+    if r["type"] != "planning":
+        return {}
+    ex = json.loads(r["extra"] or "{}")
+    return {k: v for k, v in {"address": ex.get("address"), "status": ex.get("application_status")}.items() if v}

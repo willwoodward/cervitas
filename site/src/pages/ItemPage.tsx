@@ -50,9 +50,13 @@ function Body({ i }: { i: Item }) {
   const rawWho = ex.who_affected as unknown
   const who = (Array.isArray(rawWho) ? rawWho : typeof rawWho === 'string' && rawWho.trim() ? [rawWho] : []).filter((w): w is string => typeof w === 'string')
   const summary = i.summary && i.summary !== p.title ? i.summary : ''
-  const body = i.body && i.body.length > (summary?.length || 0) + 40 ? i.body : ''
+  // Planning: the source's text is just the proposal, shown below as the official description.
+  const body = i.type !== 'planning' && i.body && i.body.length > (summary?.length || 0) + 40 ? i.body : ''
   const facts: [string, React.ReactNode][] = []
   if (i.type === 'planning') {
+    // The title may be our plain-English version; objections and the planning portal use the official wording.
+    const wording = ex.proposal || ex.source_title
+    if (wording && wording !== i.title) facts.push(['Official description', wording])
     facts.push(['Reference', ex.reference], ['Address', ex.address], ['Type', ex.application_type], ['Status', ex.application_status], ['Received', date(ex.received || i.published_at, { year: true })])
     if (ex.decision) facts.push(['Decision', `${ex.decision}${ex.decision_date ? `, ${date(ex.decision_date, { year: true })}` : ''}`])
   }

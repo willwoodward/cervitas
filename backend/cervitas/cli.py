@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> None:
     s.set_defaults(func=cmd_relocate)
 
     s = sub.add_parser("enrich", help="LLM plain-English summaries + topics for new items")
-    s.add_argument("--limit", type=int, default=200)
+    s.add_argument("--limit", type=int, default=None, help="default: CERVITAS_ENRICH_LIMIT or 300")
     s.set_defaults(func=cmd_enrich)
 
     s = sub.add_parser("serve", help="run the API")

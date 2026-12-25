@@ -9,6 +9,10 @@ on:
         description: "Fetch fresh data from sources (untick to only rebuild the site)"
         type: boolean
         default: true
+      enrich_limit:
+        description: "Most notices to summarise this run (raise it, e.g. 3000, for a one-off backfill)"
+        type: number
+        default: 300
   push:
     branches: [main]
     paths: ["site/**", "backend/cervitas/**", ".github/workflows/update.yml"]
@@ -71,6 +75,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }} # optional: plain-English summaries (gpt-6-luna)
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # optional alternative: summaries with Claude
           CERVITAS_LLM_MODEL: ${{ vars.CERVITAS_LLM_MODEL }} # optional: override the model
+          CERVITAS_ENRICH_LIMIT: ${{ inputs.enrich_limit || 300 }}
         run: |
           uv run cervitas ingest
           uv run cervitas relocate
