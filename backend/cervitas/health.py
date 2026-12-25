@@ -149,6 +149,7 @@ def runs_for(source: str) -> list[Run]:
 
 def statuses() -> list[Status]:
     from .sources import REGISTRY
+    from .sources.base import looks_blocked
 
     names = {r["id"]: r["name"] for r in db.query("SELECT id, name FROM sources")}
     ids = set(REGISTRY) | {r["source_id"] for r in db.query("SELECT DISTINCT source_id FROM source_runs")}
@@ -169,6 +170,21 @@ def statuses() -> list[Status]:
                 )
             )
             continue
+        if sid in REGISTRY and REGISTRY[sid].ci_blocked_sometimes:
+            # Refusals from a site that blocks some servers aren't faults: leave them out of the judgement.
+            if runs and not runs[0].ok and looks_blocked(runs[0].error):
+                out.append(
+                    Status(
+                        sid,
+                        name,
+                        "unreachable",
+                        None,
+                        runs[0],
+                        "its website refused today's hosted check (it sometimes does)",
+                    )
+                )
+                continue
+            runs = [r for r in runs if r.ok or not looks_blocked(r.error)]
         out.append(assess(sid, name, runs, sid in REGISTRY))
     return out
 

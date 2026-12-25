@@ -72,3 +72,23 @@ def test_dry_run_never_touches_github(monkeypatch, capsys):
     p = health.run(apply=False)
     assert [a.kind for a in p.actions] == ["open"]
     assert "[dry run] would open" in capsys.readouterr().out
+
+
+def test_sometimes_blocked_source_is_not_an_alarm(monkeypatch):
+    """A site that refuses some of GitHub's servers: a 403 shows as unreachable, never failing."""
+    from cervitas import health
+    from cervitas.sources import REGISTRY
+
+    sid = "events-derry-strabane"
+    assert REGISTRY[sid].ci_blocked_sometimes
+    good = [health.Run(f"2026-12-{d:02d}T05:00:00", True, 9, None) for d in range(1, 10)]
+    refused = health.Run("2026-12-25T05:00:00", False, 0, "HTTPStatusError: Client error '403 Forbidden'")
+    runs = {sid: [refused, refused, *good]}
+    monkeypatch.setattr(health, "runs_for", lambda s: runs.get(s, []))
+    st = next(s for s in health.statuses() if s.source == sid)
+    assert st.state == "unreachable"
+    # A real fault (not a refusal) is still judged as usual.
+    broken = health.Run("2026-12-25T05:00:00", False, 0, "ValueError: page layout changed")
+    runs[sid] = [broken, broken, *good]
+    st = next(s for s in health.statuses() if s.source == sid)
+    assert st.state == "failing"

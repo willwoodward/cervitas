@@ -29,8 +29,16 @@ class Source:
     # daily run skips it, and source health shows it as unreachable rather than raising alarms.
     # Never try to get round this: it's the site's choice.
     ci_reachable: bool = True
+    # True when the site refuses some of GitHub's servers but not others (403s or timeouts some days). The
+    # hosted run still tries it; a refusal isn't an alarm and isn't retried or worked round.
+    ci_blocked_sometimes: bool = False
     # True when finding nothing is normal (e.g. community submissions), so the strict CI check allows it.
     may_be_empty: bool = False
+
+
+def looks_blocked(error: str | None) -> bool:
+    """A refusal (403) or no answer at all: what a site that blocks some servers does."""
+    return bool(error) and any(k in error for k in ("403", "Timeout", "timed out"))
 
 
 def in_ci() -> bool:

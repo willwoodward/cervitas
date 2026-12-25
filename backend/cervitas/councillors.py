@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable
+from urllib.parse import unquote, urljoin
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
@@ -210,14 +211,112 @@ def _moderngov(base: str, slug: str) -> list[dict]:
     return out
 
 
+_NOT_A_PHOTO = re.compile(
+    r"logo|icon|sprite|banner|footer|social|facebook|twitter|/general/|placeholder|\.svg|\.gif", re.I
+)
+
+
+def photos_for(html: str, base: str, names: list[str]) -> dict[str, str]:
+    """Match the photos on a councillor listing to the people on it. For each person, in order of trust:
+    the photo's alt text names them; its file name contains their name; or it's the last photo before
+    their name on the page (with no other councillor's name in between). Returns name -> absolute URL."""
+    doc = HTMLParser(html)
+    for sel in ("script", "style", "noscript", "header", "footer", "nav"):
+        for n in doc.css(sel):
+            n.decompose()
+    root = doc.css_first("main") or doc.css_first("#content") or doc.body
+    if root is None:
+        return {}
+    by_norm = {_norm(n): n for n in names}
+    words = {n: [w for w in re.findall(r"[a-z]+", _norm_words(n)) if len(w) > 1] for n in names}
+    surnames = {n: (words[n][-1] if words[n] else "") for n in names}
+    common = {sn for sn in surnames.values() if list(surnames.values()).count(sn) > 1}
+    out: dict[str, str] = {}
+    used: set[str] = set()
+    seq: list[tuple[str, str, str]] = []  # (kind, value, alt) in page order: ("img", url, alt) / ("text", text, "")
+    for node in root.traverse(include_text=True):
+        if node.tag == "img":
+            a = node.attributes
+            src = a.get("data-fallback-src") or a.get("src") or a.get("data-src") or ""
+            if not src or src.startswith("data:") or _NOT_A_PHOTO.search(src):
+                continue
+            url = urljoin(base, src.replace(" ", "%20"))
+            if seq and seq[-1][0] == "img" and seq[-1][1] == url:
+                continue  # responsive images: the same photo twice in a row
+            seq.append(("img", url, a.get("alt") or ""))
+        elif node.tag == "-text":
+            t = " ".join((node.text_content or "").split())
+            if t:
+                seq.append(("text", t, ""))
+
+    def give(name: str, url: str) -> None:
+        if name not in out and url not in used:
+            out[name] = url
+            used.add(url)
+
+    def who(text: str) -> str | None:
+        t = _norm_words(text)
+        for n in names:
+            w = words[n]
+            if len(w) >= 2 and w[0] in t.split() and w[-1] in t.split():
+                return n
+            if _norm(text) == _norm(n):
+                return n
+        return by_norm.get(_norm(text))
+
+    imgs = [(u, alt) for k, u, alt in seq if k == "img"]
+    for u, alt in imgs:  # 1. alt text
+        n = who(alt) if alt else None
+        if n:
+            give(n, u)
+    for u, _ in imgs:  # 2. file name
+        # The whole path: some sites keep the name in a folder ("/image/1079/Robert-Adair/fallback.jpg").
+        f = _norm_words(unquote(u.split("://", 1)[-1].split("/", 1)[-1].split("?")[0]).replace("+", " "))
+        fw = set(re.findall(r"[a-z]+", f))
+        hits = [
+            n
+            for n in names
+            if surnames[n]
+            and surnames[n] in fw
+            and (len(words[n]) < 2 or words[n][0] in fw or surnames[n] not in common)
+        ]
+        # Several fit ("Armstrong-Cotter" also contains "Armstrong"): take the one with the most words in it.
+        score = {n: sum(w in fw for w in words[n]) for n in hits}
+        best = [n for n in hits if score[n] == max(score.values(), default=0)]
+        if len(best) == 1:
+            give(best[0], u)
+    last: str | None = None  # 3. position
+    for kind, val, _ in seq:
+        if kind == "img":
+            last = val
+        else:
+            n = who(val)
+            if n:
+                if last and last not in used:
+                    give(n, last)
+                last = None
+    return out
+
+
+def _norm_words(s: str) -> str:
+    """Lower-case words with accents and punctuation folded, for matching names."""
+    import unicodedata
+
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return " ".join(re.findall(r"[a-z]+", s.lower().replace("'", "")))
+
+
 def _listing(urls: list[str], *, surname_first: bool = False) -> Callable[[str], list[dict]]:
     def fetch(slug: str) -> list[dict]:
         deas = geo.deas_for_council(slug)
         people: list[dict] = []
         for u in urls:
-            for p in parse_lines(_lines(http.get(u).text), deas, surname_first=surname_first):
+            html = http.get(u).text
+            found = parse_lines(_lines(html), deas, surname_first=surname_first)
+            photos = photos_for(html, u, [p["name"] for p in found])
+            for p in found:
                 people.append(
-                    _person(p["name"], "Councillor", p["party"], url=u, area=p["area"])
+                    _person(p["name"], "Councillor", p["party"], photo=photos.get(p["name"]), url=u, area=p["area"])
                     | {"council_slug": slug, "phone": p["phone"], "email": p["email"]}
                 )
         return people
@@ -233,6 +332,7 @@ def _ards(slug: str) -> list[dict]:
     html = http.get(url).text
     deas = geo.deas_for_council(slug)
     people = {_norm(p["name"]): p for p in parse_lines(_lines(html), deas, headings=False)}
+    photos = photos_for(html, base, [p["name"] for p in people.values()])
     for p in people.values():
         p["area"] = None
     doc = HTMLParser(html)
@@ -253,7 +353,7 @@ def _ards(slug: str) -> list[dict]:
             elif p and party:
                 p["party"] = party
     return [
-        _person(p["name"], "Councillor", p["party"], url=url, area=p["area"])
+        _person(p["name"], "Councillor", p["party"], photo=photos.get(p["name"]), url=url, area=p["area"])
         | {"council_slug": slug, "phone": p["phone"], "email": p["email"]}
         for p in people.values()
     ]

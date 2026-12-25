@@ -68,7 +68,7 @@ export function Avatar({ initials, colour, photo, size = 54 }: { initials: strin
   const [broken, setBroken] = useState(false)
   return (
     <span aria-hidden="true" style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', width: size, height: size, borderRadius: '50%', border: `4px solid ${colour}`, background: '#F1F4F2', fontWeight: 700, fontSize: 18, overflow: 'hidden' }}>
-      {photo && !broken ? <img src={photo} alt="" loading="lazy" onError={() => setBroken(true)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : initials}
+      {photo && !broken ? <img src={photo} alt="" loading="lazy" onError={() => setBroken(true)} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 20%' }} /> : initials}
     </span>
   )
 }

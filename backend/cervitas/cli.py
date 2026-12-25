@@ -155,7 +155,7 @@ def _changed_sources(since: str | None = None) -> list[str]:
 def cmd_check_sources(args) -> None:
     from . import db, health
     from .sources import REGISTRY
-    from .sources.base import in_ci
+    from .sources.base import in_ci, looks_blocked
 
     ids = args.sources or (_changed_sources(args.since) if args.changed or args.since else list(REGISTRY))
     if not ids:
@@ -182,7 +182,11 @@ def cmd_check_sources(args) -> None:
         }[st.state]
         print(f"{sid:34} {n:5} items ({usual})  {msg}{': ' + st.reason if st.reason else ''}")
         worst = max(worst, {"ok": 0, "new": 0, "warning": 1, "failing": 2}[st.state])
-        if args.strict and (not ok or (n == 0 and not src.may_be_empty)):
+        if args.strict and not ok and src.ci_blocked_sometimes and looks_blocked(err):
+            print(
+                f"{'':34}       note: refused this time; this site blocks some of GitHub's servers, so it's not a failure"
+            )
+        elif args.strict and (not ok or (n == 0 and not src.may_be_empty)):
             # A new source has no history, so health calls it "new" and fine; CI wants it to actually work.
             print(f"{'':34}       FAILED: {err or 'found nothing'}")
             worst = max(worst, 2)

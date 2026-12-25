@@ -277,4 +277,17 @@ def _events(source_id: str, url: str, council: str, hint: str | None, pages: int
 
 
 for sid, name, url, council, hint, pages in EVENT_PAGES:
-    register(Source(sid, name, url, "event", _events(sid, url, council, hint, pages), every_hours=12, group="events"))
+    # derrystrabane.com refuses some of GitHub's servers (403) but not others.
+    blocked_sometimes = council == "derry-strabane"
+    register(
+        Source(
+            sid,
+            name,
+            url,
+            "event",
+            _events(sid, url, council, hint, pages),
+            every_hours=12,
+            group="events",
+            ci_blocked_sometimes=blocked_sometimes,
+        )
+    )

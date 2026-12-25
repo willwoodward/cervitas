@@ -57,3 +57,44 @@ def test_details():
 def test_party_names():
     assert C.party_name("APNI") == "Alliance" and C.party_name("SF") == "Sinn Féin"
     assert C.party_name("Democratic Unionist Party") == "DUP" and C.party_name("Address") is None
+
+
+# slug: share of councillors who should get a photo (those whose list shows photos)
+PHOTOS = {
+    "armagh-banbridge-craigavon": 0.95,
+    "ards-north-down": 0.85,  # a few have no photo on the council's page
+    "causeway-coast-glens": 0.95,
+    "lisburn-castlereagh": 0.95,
+    "mid-east-antrim": 0.9,
+    "newry-mourne-down": 0.95,
+}
+
+
+@pytest.mark.parametrize("slug", sorted(PHOTOS))
+def test_photos_matched(slug):
+    import re
+    from urllib.parse import unquote
+
+    got: dict[str, str] = {}
+    names: list[str] = []
+    for html in (FIX / f"{slug}.html").read_text().split("<!--page-->"):
+        if not html.strip():
+            continue
+        found = C.parse_lines(
+            C._lines(html),
+            geo.deas_for_council(slug),
+            surname_first=slug == "newry-mourne-down",
+            headings=slug != "ards-north-down",
+        )
+        names += [p["name"] for p in found]
+        got |= C.photos_for(html, "https://example.gov.uk/list/", [p["name"] for p in found])
+    names = list(dict.fromkeys(names))
+    assert len(got) >= PHOTOS[slug] * len(names)
+    assert len(set(got.values())) == len(got), "no photo is given to two people"
+    # Wherever a photo's file path names a councillor, it went to that councillor.
+    surname = {n: C._norm_words(n).split()[-1] for n in names}
+    for name, url in got.items():
+        words = set(re.findall(r"[a-z]+", C._norm_words(unquote(url.split("?")[0]).replace("+", " "))))
+        named = [n for n, s in surname.items() if len(s) > 3 and s in words]
+        assert not named or name in named, (name, url)
+    assert all(u.startswith("https://") for u in got.values())
