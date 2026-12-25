@@ -95,7 +95,8 @@ export function present(i: Item): { title: string; sub: string; pill: Pill | nul
     case 'planning': {
       const pill = i.location?.approx && i.distance_km != null ? P(`${i.location.approx} area`) : i.distance_km != null ? P(`${i.distance_km < 1 ? i.distance_km.toFixed(1) : Math.round(i.distance_km * 10) / 10} km away`)
         : isNew(i) ? P('New', '#DCF2E8', '#0D5C40') : ex.decision ? P(ex.decision) : null
-      return { title: ex.proposal || i.title, sub: [ex.address, ex.reference].filter(Boolean).join(' · ') || council || '', pill }
+      // Once summarised, the title is a plain-English one (the official wording is kept in extra.source_title).
+      return { title: ex.source_title ? i.title : ex.proposal || i.title, sub: [ex.address, ex.reference].filter(Boolean).join(' · ') || council || '', pill }
     }
     case 'roadworks':
       return {
