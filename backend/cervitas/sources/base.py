@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 import traceback
 from collections.abc import Callable, Iterable
@@ -24,6 +25,14 @@ class Source:
     every_hours: float = 6
     group: str = "core"
     hidden_by_default: bool = False
+    # False when the site doesn't answer GitHub's servers (it works from a home connection). The hosted
+    # daily run skips it, and source health shows it as unreachable rather than raising alarms.
+    # Never try to get round this: it's the site's choice.
+    ci_reachable: bool = True
+
+
+def in_ci() -> bool:
+    return os.getenv("GITHUB_ACTIONS") == "true"
 
 
 REGISTRY: dict[str, Source] = {}

@@ -70,12 +70,6 @@ main:has(.k1:hover) .r1,main:has(.k2:hover) .r2,main:has(.k3:hover) .r3,main:has
 .inX>*{animation:inX .35s ease-out backwards}.inY>*{animation:inY .35s ease-out backwards}.inX>:nth-child(n+3),.inY>:nth-child(n+3){animation-delay:.08s}
 @media (prefers-reduced-motion:reduce){.cnt.go,.inX>*,.inY>*{animation:none}}
 /* 3D map zoom buttons (Map board: stacked white buttons, bottom right) */
-.map3d-ctl{position:absolute;right:16px;bottom:24px;z-index:3;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;box-shadow:0 10px 28px rgba(15,23,42,.18)}
-.map3d-ctl button{width:52px;height:52px;border:0;border-bottom:1px solid #E2E6E3;background:#fff;color:#0F172A;font:700 22px 'Atkinson Hyperlegible Next',Verdana,sans-serif;cursor:pointer}
-.map3d-ctl button:last-child{border-bottom:0}.map3d-ctl button:hover{background:#F1F5FD}
-.map3d-tip{position:absolute;left:calc(50% + 220px);top:20px;transform:translateX(-50%);z-index:3;margin:0;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:0 6px 18px rgba(15,23,42,.12);font-size:15px;font-weight:600;white-space:nowrap;pointer-events:none}
-@media (max-width:900px){.map3d-tip{display:none}}
-@media (max-width:800px){.map3d-ctl{top:12px;bottom:auto;right:12px}.map3d-ctl button{width:44px;height:44px}}
 /* Full text from a source website, rebuilt from its HTML */
 .source-text{display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
 .source-text h3{margin:12px 0 0;font:700 22px/1.3 'Bricolage Grotesque',Verdana,sans-serif;letter-spacing:-.01em;color:#0F172A}
@@ -154,13 +148,14 @@ details>summary{list-style-position:inside}details[open]>summary~*{animation:inX
 .in-view > button[role=listitem] > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* Map clusters: rings split by type colour */
-.cluster-donut { position: relative; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 4px 10px rgba(15,23,42,.18)); animation: donut-in .45s cubic-bezier(.2,.9,.3,1.2) both; }
+.cluster-donut { position: relative; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 4px 10px rgba(15,23,42,.18)); }
+.cluster-donut.pop { animation: donut-in .45s cubic-bezier(.2,.9,.3,1.2) both; }
 .cluster-donut svg { position: absolute; inset: 0; }
 .cluster-donut span { position: relative; font: 800 14px var(--body); color: var(--ink); }
 .cluster-donut:hover { filter: drop-shadow(0 6px 14px rgba(15,23,42,.28)); }
 .cluster-donut:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 50%; }
 @keyframes donut-in { from { opacity: 0; transform: scale(.6); } }
-@media (prefers-reduced-motion: reduce) { .cluster-donut { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cluster-donut, .cl-wrap > * { animation: none !important; transition: none !important; } }
 
 /* Councillors (backend worker): representative cards with contact buttons */
 .rep-card { display: flex; align-items: center; gap: 13px; padding: 13px; background: #fff; border: 1px solid #DDE1DC; border-radius: 20px; color: var(--ink); }
@@ -182,13 +177,11 @@ a.rep-name:hover { text-decoration: underline; }
 .map-shell .maplibregl-ctrl-group button:hover { background: var(--blue-tint); }
 .map-shell .maplibregl-ctrl-group button:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 .map-shell .maplibregl-ctrl-attrib { border-radius: 12px; background: rgba(255,255,255,.9); }
-.hover-card .maplibregl-popup-content, .council-tip .maplibregl-popup-content { border-radius: 16px; padding: 12px 14px; box-shadow: 0 14px 34px rgba(15,23,42,.18); font: 500 15px/1.35 var(--body); color: var(--ink); }
+.hover-card .maplibregl-popup-content { border-radius: 16px; padding: 12px 14px; box-shadow: 0 14px 34px rgba(15,23,42,.18); font: 500 15px/1.35 var(--body); color: var(--ink); }
 .hover-card .maplibregl-popup-content > div { display: flex; flex-direction: column; gap: 3px; }
 .hover-card .hc-kind { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
 .hover-card .hc-sub { color: var(--ink-3); font-size: 14px; }
-.hover-card .maplibregl-popup-tip, .council-tip .maplibregl-popup-tip { display: none; }
-.council-tip .maplibregl-popup-content { padding: 8px 12px; font-weight: 700; pointer-events: none; }
-.council-tip { pointer-events: none; }
+.hover-card .maplibregl-popup-tip { display: none; }
 .my-pin { width: 22px; height: 22px; border-radius: 50%; background: rgba(34,87,214,.18); display: grid; place-items: center; pointer-events: none; }
 .my-pin span { width: 12px; height: 12px; border-radius: 50%; background: var(--blue); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(15,23,42,.3); }
 .my-pin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--blue); animation: my-ping 2.4s ease-out infinite; }
@@ -218,3 +211,18 @@ a.rep-name:hover { text-decoration: underline; }
 .event-row { display: grid; gap: 6px; }
 .event-cal { display: flex; gap: 8px; flex-wrap: wrap; padding-left: 62px; }
 @media (max-width: 520px) { .event-cal { padding-left: 0; } }
+
+/* Notice markers (lib/clusters.ts): single notices as icon buttons; rings and icons slide when clusters split
+   or merge. Animations go on the inner element: MapLibre positions the wrapper with transform. */
+.cl-pin { display: block; width: 40px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 2px 5px rgba(15,23,42,.2)); transition: transform .2s ease, opacity .2s ease; }
+.cl-pin img { display: block; }
+.cl-pin:hover { transform: scale(1.08); }
+.cl-pin:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 14px; }
+.cl-wrap.sel { z-index: 2; }
+.cl-wrap.sel .cl-pin { transform: scale(1.3); }
+.cl-wrap.dim .cl-pin { opacity: .55; }
+.cl-wrap.leaving { pointer-events: none; }
+.cl-wrap.leaving > * { animation: cl-out .42s ease-in forwards; }
+.cl-wrap.arriving > * { animation: cl-in .42s ease-out both; }
+@keyframes cl-out { to { opacity: 0; transform: scale(.6); } }
+@keyframes cl-in { 0%, 40% { opacity: 0; transform: scale(.75); } }

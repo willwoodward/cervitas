@@ -5,7 +5,8 @@ response it got to tests/fixtures/sources/<id>.json.gz, with how many items it f
 replay those files: no network, so a change that breaks a parser fails CI before it reaches the daily run.
 
 Responses are matched by method + URL + query/body; if a URL has changed (many sources put today's date
-in it), the next unused response for the same path is served instead, then the next unused one at all.
+in it), the next unused response for the same path is served instead, then the next unused one from the same
+host; anything else gets a 404.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import base64
 import contextlib
 import gzip
 import json
+import re
 from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,7 +32,7 @@ MAX_BYTES = 4_000_000  # per source, uncompressed; bigger sources are recorded u
 def _patch(*, request, map_data, allowed=None) -> None:
     from .sources import roads
 
-    swaps = [(http, "request", request), (roads, "_map_data", map_data)]
+    swaps = [(http, "request", request), (roads, "_twni", map_data)]
     if allowed is not None:
         swaps.append((http, "allowed", allowed))
     for mod, name, fn in swaps:  # (assigning module attributes directly upsets the type checker)
@@ -54,7 +56,7 @@ def recording(src_id: str) -> Generator[list[dict], None, None]:
     from .sources import roads
 
     log: list[dict] = []
-    real_request, real_map = http.request, roads._map_data
+    real_request, real_map = http.request, roads._twni
 
     def request(method: str, url: str, **kw) -> httpx.Response:
         r = real_request(method, url, **kw)
@@ -70,9 +72,14 @@ def recording(src_id: str) -> Generator[list[dict], None, None]:
         )
         return r
 
-    def map_data(layers: str) -> dict:
-        d = real_map(layers)
-        log.append({"key": f"map_data:{layers}", "path": "map_data", "json": d})
+    def map_data(layers: str, days: int = roads.PLANNED_DAYS) -> dict:
+        d = real_map(layers, days)
+        table = d.get("table") or ""
+        starts = [m.start() for m in re.finditer(r'<tr id="roadwork-', table)]
+        if len(starts) > 150:  # keep the fixture small: the first 150 rows are plenty to test the parser
+            table = table[: starts[150]] + "</tbody></table>"
+        trimmed = table != (d.get("table") or "")
+        log.append({"key": f"twni:{layers}:{days}", "path": "twni", "json": {**d, "table": table}, "trimmed": trimmed})
         return d
 
     _patch(request=request, map_data=map_data)
@@ -100,13 +107,20 @@ def replaying(src_id: str) -> Generator[dict, None, None]:
 
     def request(method: str, url: str, **kw) -> httpx.Response:
         k, p = _key(method, url, kw), _path(url)
+        e: dict
         try:
             e = take(lambda e: e["key"] == k)
         except KeyError:
             try:
                 e = take(lambda e: e.get("path") == p)
             except KeyError:
-                e = take(lambda e: "body" in e)
+                try:
+                    host = p.split("/")[0]
+                    e = take(lambda e: "body" in e and (e.get("path") or "").split("/")[0] == host)
+                except KeyError:
+                    # Not recorded (e.g. a postcode lookup that was cached when recording): answer "not found".
+                    # A source that really needs the page will then find too little and fail its count check.
+                    e = {"status": 404, "body": "", "ctype": "text/plain", "url": url}
         resp = httpx.Response(
             e["status"],
             content=base64.b64decode(e["body"]),
@@ -115,10 +129,10 @@ def replaying(src_id: str) -> Generator[dict, None, None]:
         )
         return resp
 
-    def map_data(layers: str) -> dict:
-        return take(lambda e: e["key"] == f"map_data:{layers}")["json"]
+    def map_data(layers: str, days: int = roads.PLANNED_DAYS) -> dict:
+        return take(lambda e: e["key"] == f"twni:{layers}:{days}")["json"]
 
-    real_request, real_map, real_allowed = http.request, roads._map_data, http.allowed
+    real_request, real_map, real_allowed = http.request, roads._twni, http.allowed
     _patch(request=request, map_data=map_data, allowed=lambda url: True)
     try:
         yield fx
@@ -143,7 +157,7 @@ def record(src_id: str) -> dict:
         "source": src_id,
         "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "count": len(items),
-        "partial": len(kept) < len(log),
+        "partial": len(kept) < len(log) or any(e.get("trimmed") for e in kept),
         "responses": kept,
     }
     FIXTURES.mkdir(parents=True, exist_ok=True)

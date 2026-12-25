@@ -84,7 +84,7 @@ export interface Topic { slug: string; label: string; count: number }
 export interface SourceHealth {
   id: string
   name: string
-  state: 'ok' | 'warning' | 'failing' | 'new'
+  state: 'ok' | 'warning' | 'failing' | 'new' | 'unreachable'
   usual: number | null
   last_run_at: string | null
   last_ok: boolean | null

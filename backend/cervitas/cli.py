@@ -64,6 +64,11 @@ def cmd_digest(args) -> None:
         if not args.postcode:
             sys.exit("--send-sample needs --postcode")
         print(digest.send_sample(args.send_sample, args.postcode))
+    elif args.preview and args.frequency == "daily":
+        subject, html, _ctx = digest.alerts_for_postcode(args.preview, radius_km=args.radius or 1)
+        out = digest.config.OUTBOX_DIR / "alert-preview.html"
+        out.write_text(html)
+        print(subject, "->", out)
     elif args.preview:
         html = digest.render_for_postcode(args.preview)
         out = digest.config.OUTBOX_DIR / "preview.html"
@@ -122,15 +127,17 @@ def cmd_health(args) -> None:
     health.run(apply=args.apply)
 
 
-def _changed_sources() -> list[str]:
-    """Sources defined in modules that differ from the last commit (read-only git)."""
+def _changed_sources(since: str | None = None) -> list[str]:
+    """Sources defined in modules that differ from the last commit, or from `since` (read-only git)."""
     import subprocess
 
     from .sources import REGISTRY
 
     try:
         out = subprocess.run(
-            ["git", "status", "--porcelain", "--", "cervitas/sources", "cervitas/http.py", "cervitas/items.py"],
+            ["git", "diff", "--name-only", since, "--", "cervitas/sources", "cervitas/http.py", "cervitas/items.py"]
+            if since
+            else ["git", "status", "--porcelain", "--", "cervitas/sources", "cervitas/http.py", "cervitas/items.py"],
             capture_output=True,
             text=True,
             check=True,
@@ -138,7 +145,7 @@ def _changed_sources() -> list[str]:
     except (OSError, subprocess.CalledProcessError):
         print("(not a git checkout: checking every source)")
         return list(REGISTRY)
-    files = {line[3:].strip() for line in out.splitlines()}
+    files = {(line if since else line[3:]).strip() for line in out.splitlines()}
     if any(f.endswith(("http.py", "items.py", "base.py")) for f in files):
         return list(REGISTRY)  # shared code changed: every source is affected
     mods = {f.rsplit("/", 1)[-1].removesuffix(".py") for f in files}
@@ -148,14 +155,18 @@ def _changed_sources() -> list[str]:
 def cmd_check_sources(args) -> None:
     from . import db, health
     from .sources import REGISTRY
+    from .sources.base import in_ci
 
-    ids = args.sources or (_changed_sources() if args.changed else list(REGISTRY))
+    ids = args.sources or (_changed_sources(args.since) if args.changed or args.since else list(REGISTRY))
     if not ids:
         print("No source code has changed since the last commit.")
         return
     worst = 0
     for sid in ids:
         src = REGISTRY[sid]
+        if in_ci() and not src.ci_reachable:
+            print(f"{sid:34}     -        skipped: its site doesn't answer GitHub's servers")
+            continue
         try:
             n, ok, err = len(list(src.fetch())), True, None
         except Exception as e:
@@ -171,6 +182,10 @@ def cmd_check_sources(args) -> None:
         }[st.state]
         print(f"{sid:34} {n:5} items ({usual})  {msg}{': ' + st.reason if st.reason else ''}")
         worst = max(worst, {"ok": 0, "new": 0, "warning": 1, "failing": 2}[st.state])
+        if args.strict and (not ok or n == 0):
+            # A new source has no history, so health calls it "new" and fine; CI wants it to actually work.
+            print(f"{'':34}       FAILED: {err or 'found nothing'}")
+            worst = max(worst, 2)
     raise SystemExit(worst)
 
 
@@ -221,8 +236,9 @@ def main(argv: list[str] | None = None) -> None:
 
     s = sub.add_parser("digest", help="send (or preview) email digests")
     s.add_argument("--preview", metavar="POSTCODE")
-    s.add_argument("--frequency", default="weekly", choices=["weekly", "monthly"])
+    s.add_argument("--frequency", default="weekly", choices=["weekly", "monthly", "daily"])
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--radius", type=float, help="km, for --preview with --frequency daily (street alerts)")
     s.add_argument("--send-sample", metavar="EMAIL", help="send one sample digest to this address")
     s.add_argument("--postcode", help="postcode for --send-sample")
     s.set_defaults(func=cmd_digest)
@@ -248,6 +264,8 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("check-sources", help="run sources live and say whether they'd raise a health alert")
     s.add_argument("sources", nargs="*")
     s.add_argument("--changed", action="store_true", help="only sources whose code changed since the last commit")
+    s.add_argument("--since", help="only sources whose code changed since this git ref (used in CI)")
+    s.add_argument("--strict", action="store_true", help="fail if any source errors or finds nothing, even a new one")
     s.set_defaults(func=cmd_check_sources)
 
     s = sub.add_parser("record-fixtures", help="save sources' live responses for the offline parser tests")

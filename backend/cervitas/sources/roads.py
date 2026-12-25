@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
-from .. import config, http
+from .. import config, geo, http
 from ..items import Item, clean_text, to_iso
 from .base import Source, register
 
@@ -15,10 +17,15 @@ BASE = "https://trafficwatchni.com/twni"
 LAYERS = {"ROAD_WORKS": "roadworks", "INCIDENTS": "incident", "EVENTS": "event"}
 
 
-def _map_data(layers: str) -> dict:
-    if not (http.allowed(f"{BASE}/roadworks") and http.allowed(f"{BASE}/map/mapData")):
-        raise http.Disallowed("robots.txt disallows TrafficwatchNI map data")
-    # The map endpoint needs the session cookie + CSRF token the roadworks page hands out.
+PLANNED_DAYS = 21  # the roadworks search allows up to 21 days ahead
+
+
+def _twni(layers: str, days: int = PLANNED_DAYS) -> dict:
+    """One TrafficwatchNI session: the live map's data (today, with coordinates) and the roadworks search for
+    the next `days` days (planned works too, but no coordinates). Both need the page's session cookie and
+    CSRF token. Returns {"map": {...}, "table": "<html>"}."""
+    if not all(http.allowed(f"{BASE}/{p}") for p in ("roadworks", "map/mapData")):
+        raise http.Disallowed("robots.txt disallows TrafficwatchNI")
     with httpx.Client(headers={"User-Agent": config.USER_AGENT}, follow_redirects=True, timeout=60) as c:
         page = c.get(f"{BASE}/roadworks").text
         tok = re.search(r'name="_csrf" content="([^"]+)"', page)
@@ -31,7 +38,24 @@ def _map_data(layers: str) -> dict:
             headers={hdr.group(1): tok.group(1), "X-Requested-With": "XMLHttpRequest"},
         )
         r.raise_for_status()
-        return r.json().get("mapData", {})
+        table = ""
+        if days:
+            time.sleep(2)
+            today = date.today()
+            t = c.post(
+                f"{BASE}/roadworks",
+                data={
+                    "_csrf": tok.group(1),
+                    "period": "RANGE",
+                    "roadType": "",
+                    "searchText": "",
+                    "fromDate": today.strftime("%d/%m/%Y"),
+                    "toDate": (today + timedelta(days=days - 1)).strftime("%d/%m/%Y"),
+                },
+            )
+            t.raise_for_status()
+            table = t.text
+        return {"map": r.json().get("mapData", {}), "table": table}
 
 
 _DATE_RANGE = re.compile(
@@ -51,7 +75,10 @@ def _dates(description: str, start_hint: str | None) -> tuple[str | None, str | 
 
 
 def _fetch() -> Iterable[Item]:
-    data = _map_data(",".join(LAYERS))
+    got = _twni(",".join(LAYERS))
+    data = got["map"]
+    on_map = {str(m["id"]) for m in data.get("ROAD_WORKS", []) or []}
+    yield from (i for i in parse_planned(got["table"]) if i.external_id.split(":")[1] not in on_map)
     for layer, kind in LAYERS.items():
         for m in data.get(layer, []) or []:
             det = m.get("details") or {}
@@ -89,6 +116,61 @@ def _fetch() -> Iterable[Item]:
             )
 
 
+ROW = re.compile(
+    r'(?s)<tr id="roadwork-(\d+)" class="roadwork[^"]*?\b(low|medium|high)?"[^>]*>(.*?)(?=<tr id="roadwork-|</tbody>)'
+)
+
+
+def parse_planned(html: str) -> list[Item]:
+    """Rows of the roadworks search (today plus planned works). They carry no coordinates, so each is placed
+    at the town it names (approx_location), and the live map's exact point is used where it has one."""
+    out = []
+    for rid, severity, row in ROW.findall(html or ""):
+        title_m = re.search(r'roadworkRowTitle[^"]*">\s*(.*?)\s*</div>', row, re.S)
+        if not title_m:
+            continue
+        title = re.sub(r"\s*,\s*,", ",", " ".join(clean_text(title_m.group(1)).split())).strip(" ,-")
+        details = row[row.find("roadwork-details") :]
+        text = clean_text(re.sub(r"<[^>]+>", "\n", details))
+        loc = re.search(r"Location\s+(.+?)\s+Description", text, re.S)
+        desc_m = re.search(r"Description\s+(.+?)(?:\s+\d{2}/\d{2}/\d{4}\s|$)", text, re.S)
+        desc = " ".join((desc_m.group(1) if desc_m else "").split())
+        dates = re.findall(r"\b(\d{2})/(\d{2})/(\d{4})\b", text)
+        start = end = None
+        if len(dates) >= 2:
+            start = to_iso(datetime(int(dates[0][2]), int(dates[0][1]), int(dates[0][0]), tzinfo=UTC))
+            end = to_iso(datetime(int(dates[1][2]), int(dates[1][1]), int(dates[1][0]), 23, 59, tzinfo=UTC))
+        town = title.split(" - ")[0]
+        place = geo.locate_text(town) or geo.locate_text(title)
+        reason = re.search(r"Reason:\s*([^\n]+)", desc)
+        out.append(
+            Item(
+                source_id="trafficwatchni",
+                external_id=f"ROAD_WORKS:{rid}",
+                type="roadworks",
+                title=_tidy_road_title(title),
+                url=f"{BASE}/roadworks#roadwork-{rid}",
+                summary=desc[:600],
+                body=desc,
+                starts_at=start,
+                ends_at=end,
+                lat=place[0] if place else None,
+                lng=place[1] if place else None,
+                location_label=" ".join(loc.group(1).split())[:200] if loc else town,
+                extra={
+                    "kind": "roadworks",
+                    "road": title.split(",")[0].strip() if "," in title else None,
+                    "severity": severity or None,
+                    "reason": reason.group(1).strip() if reason else None,
+                    "closure": "closure" in title.lower(),
+                    "approx_location": True,
+                    "planned": bool(start and start[:10] > date.today().isoformat()),
+                },
+            )
+        )
+    return out
+
+
 def _tidy_road_title(t: str) -> str:
     # "U2215, LEIGHINMOHR AVENUE, BALLYMENA - Road closure" -> "Leighinmohr Avenue, Ballymena – Road closure"
     parts = [p.strip() for p in t.split(",") if p.strip()]
@@ -98,7 +180,8 @@ def _tidy_road_title(t: str) -> str:
         road_no = None
     out = ", ".join(p.title() if p.isupper() else p for p in parts)
     out = re.sub(r",?\s*[–-]\s*", " – ", out).strip(" –")
-    out = out.replace("'S ", "'s ")
+    out = re.sub(r"\b[A-Z][A-Z'’]+\b", lambda m: m.group(0).title(), out)  # "BALLYMENA" -> "Ballymena"
+    out = out.replace("'S ", "'s ").replace("’S ", "’s ")
     return f"{out} ({road_no})" if road_no and road_no[0] in "AM" else out or t
 
 

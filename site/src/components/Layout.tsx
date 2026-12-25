@@ -5,7 +5,7 @@ import { Link, useLocation } from 'react-router-dom'
 // Ported from the Claude Design boards Header.dc.html and Footer.dc.html.
 
 const LINKS: [string, string][] = [
-  ['/area', 'Your area'], ['/consultations', 'Consultations'], ['/funding', 'Funding'],
+  ['/area', 'Your area'], ['/consultations', 'Consultations'], ['/funding', 'Funding'], ['/events', 'Events'],
   ['/map', 'Map'], ['/councils', 'Councils'], ['/understand', 'Understand'],
 ]
 
@@ -119,9 +119,9 @@ export function Footer() {
             <p style={{ margin: 0, fontFamily: 'var(--display)', fontSize: 32, lineHeight: 1.15, fontWeight: 600, letterSpacing: '-0.02em', maxWidth: '15ch' }}>What is there to lose in helping others?</p>
             <p style={{ margin: 0, color: '#CBD5E1', maxWidth: '38ch' }}>Cervitas NI brings public notices from across Northern Ireland into one place.</p>
           </div>
-          {col('Find things', [['/area', 'Your area'], ['/consultations', 'Consultations'], ['/funding', 'Funding'], ['/map', 'Map'], ['/councils', 'All 11 councils']])}
+          {col('Find things', [['/area', 'Your area'], ['/consultations', 'Consultations'], ['/funding', 'Funding'], ['/events', 'Events'], ['/map', 'Map'], ['/councils', 'All 11 councils']])}
           {col('Take part', [['/subscribe', 'Weekly email'], ['/email', 'See an example email'], ['/preferences', 'Change your email settings'], ['/events/new', 'Add an event'], ['/organisations', 'For organisations'], ['/report', 'Report a problem']])}
-          {col('About', [['/understand', 'Who does what in NI'], ['/about', 'About and our sources'], ['/corrections', 'Corrections']])}
+          {col('About', [['/understand', 'Who does what in NI'], ['/about', 'About and our sources'], ['/corrections', 'Corrections'], ['/status', 'Source status']])}
         </div>
         <p style={{ margin: 0, paddingTop: 24, borderTop: '1px solid #334155', color: '#CBD5E1', fontSize: 16 }}>
           Cervitas NI is independent. We are not part of any council, department or political party. Contains public sector information licensed under the Open Government Licence v3.0, and OSNI boundary data © Crown copyright.

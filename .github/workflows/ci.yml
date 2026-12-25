@@ -33,3 +33,27 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
       - run: npm ci
       - run: npm run build
+
+  # Runs any scraper whose code changed, live, from GitHub's own servers: some council sites answer a home
+  # connection but not GitHub, and the offline tests can't tell. A source that fails here either needs
+  # fixing or, if its site doesn't answer GitHub, `ci_reachable=False` (never try to get round it).
+  sources-live:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fetch boundaries from the data branch (some sources place notices with them)
+        run: |
+          mkdir -p data
+          if git fetch --depth 1 origin data 2>/dev/null; then git --work-tree=data checkout FETCH_HEAD -- boundaries && git reset -q; fi
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: backend/uv.lock }
+      - run: uv sync --frozen
+      - run: test -f data/boundaries/councils.geojson || uv run cervitas setup
+      - name: Check changed sources from GitHub's servers
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then BASE=HEAD~1; fi
+          uv run cervitas check-sources --since "$BASE" --strict

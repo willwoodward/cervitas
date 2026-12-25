@@ -224,8 +224,8 @@ class SubscribeIn(BaseModel):
     postcode: str
     types: list[str] = Field(default_factory=lambda: list(TYPES))
     topics: list[str] = Field(default_factory=list)
-    frequency: Literal["weekly", "monthly"] = "weekly"
-    radius_km: float = Field(10, ge=1, le=50)
+    frequency: Literal["weekly", "monthly", "daily"] = "weekly"  # daily = street-level alerts
+    radius_km: float = Field(10, ge=0.25, le=50)
     plan: PLAN = "free"
 
     @field_validator("types")
@@ -314,8 +314,8 @@ class PrefsIn(BaseModel):
     postcode: str | None = None
     types: list[str] | None = None
     topics: list[str] | None = None
-    frequency: Literal["weekly", "monthly"] | None = None
-    radius_km: float | None = Field(None, ge=1, le=50)
+    frequency: Literal["weekly", "monthly", "daily"] | None = None
+    radius_km: float | None = Field(None, ge=0.25, le=50)
     active: bool | None = None
 
 

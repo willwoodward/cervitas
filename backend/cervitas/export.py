@@ -69,6 +69,8 @@ _MAP_DROP_EXTRA = {
 
 
 def _slim_map(fc: dict) -> dict:
+    # Planned roadworks placed only at a town centre would pile up on the map; they stay in lists and areas.
+    fc["features"] = [f for f in fc["features"] if not (f["properties"].get("extra") or {}).get("approx_location")]
     for f in fc["features"]:
         p = f["properties"]
         p["extra"] = {k: v for k, v in (p.get("extra") or {}).items() if k not in _MAP_DROP_EXTRA}

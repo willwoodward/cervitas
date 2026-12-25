@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from . import db
 from .items import clean_text
 from .sources import REGISTRY, run_source
+from .sources.base import in_ci
 
 log = logging.getLogger("cervitas.pipeline")
 
@@ -19,6 +20,11 @@ DUPE = 2  # items.hidden value for automatically-suppressed duplicates (1 = hidd
 
 def ingest(ids: list[str], workers: int = 6) -> list[dict]:
     srcs = [REGISTRY[i] for i in ids]
+    if in_ci():
+        skipped = [s.id for s in srcs if not s.ci_reachable]
+        if skipped:
+            log.info("skipping sources that don't answer GitHub's servers: %s", ", ".join(skipped))
+        srcs = [s for s in srcs if s.ci_reachable]
     with ThreadPoolExecutor(max_workers=workers) as ex:
         return list(ex.map(run_source, srcs))
 

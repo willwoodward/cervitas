@@ -38,7 +38,7 @@ class Run:
 class Status:
     source: str
     name: str
-    state: str  # ok | warning | failing | new | removed
+    state: str  # ok | warning | failing | new | removed | unreachable
     usual: float | None
     latest: Run | None
     reason: str = ""
@@ -113,8 +113,12 @@ def plan(statuses: Iterable[Status], open_issues: dict[str, int]) -> Plan:
                 )
             else:
                 out.actions.append(Action("open", s.source, title_for(s.source), body))
-        elif issue and s.state in ("ok", "removed"):
-            why = "is working again" if s.state == "ok" else "was removed"
+        elif issue and s.state in ("ok", "removed", "unreachable"):
+            why = {
+                "ok": "is working again",
+                "removed": "was removed",
+                "unreachable": "is now skipped (its site doesn't answer GitHub)",
+            }[s.state]
             out.actions.append(Action("close", s.source, title_for(s.source), f"`{s.source}` {why}. Closing.", issue))
     return out
 
@@ -151,7 +155,21 @@ def statuses() -> list[Status]:
     out = []
     for sid in sorted(ids):
         name = REGISTRY[sid].name if sid in REGISTRY else names.get(sid, sid)
-        out.append(assess(sid, name, runs_for(sid), sid in REGISTRY))
+        runs = runs_for(sid)
+        if sid in REGISTRY and not REGISTRY[sid].ci_reachable:
+            # Doesn't answer GitHub's servers, so the hosted run skips it: never an alarm.
+            out.append(
+                Status(
+                    sid,
+                    name,
+                    "unreachable",
+                    None,
+                    runs[0] if runs else None,
+                    "its website doesn't answer our hosted daily check",
+                )
+            )
+            continue
+        out.append(assess(sid, name, runs, sid in REGISTRY))
     return out
 
 

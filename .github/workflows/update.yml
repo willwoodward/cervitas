@@ -92,7 +92,7 @@ jobs:
         working-directory: backend
         continue-on-error: true
         env:
-          CERVITAS_BIN_BUDGET: 40
+          CERVITAS_BIN_BUDGET: 150
         run: uv run cervitas bins
 
       # Dry run: prints which GitHub issues it WOULD open/comment/close (2 bad runs in a row, one issue per

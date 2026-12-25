@@ -477,5 +477,6 @@ register(
         _moderngov("derry-strabane", "meetings-derry", "https://meetings.derrycityandstrabanedistrict.com"),
         every_hours=12,
         group="meetings",
+        ci_reachable=False,  # times out from GitHub's servers (25 Dec 2026); fine from a home connection
     )
 )

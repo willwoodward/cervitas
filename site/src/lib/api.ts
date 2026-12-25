@@ -293,12 +293,12 @@ export const NO_API_MESSAGE = 'This is a preview of Cervitas, so this form isnâ€
 function needLive() { if (!LIVE) throw new ApiError(503, NO_API_MESSAGE) }
 
 export async function subscribe(body: {
-  email: string; postcode: string; types: string[]; topics: string[]; frequency: 'weekly' | 'monthly'; radius_km: number; plan: 'free' | 'org' | 'supporter'
+  email: string; postcode: string; types: string[]; topics: string[]; frequency: 'weekly' | 'monthly' | 'daily'; radius_km: number; plan: 'free' | 'org' | 'supporter'
 }) { needLive(); return live<{ ok: boolean; message: string; checkout_url: string | null }>('/api/subscribe', { method: 'POST', body: JSON.stringify(body) }) }
 
 export async function confirm(token: string) { needLive(); return live<{ ok: boolean }>(`/api/confirm${qs({ token })}`) }
 
-export interface Prefs { email: string; postcode: string; types: string[]; topics: string[]; frequency: 'weekly' | 'monthly'; radius_km: number; plan: string; active: boolean; council: string | null }
+export interface Prefs { email: string; postcode: string; types: string[]; topics: string[]; frequency: 'weekly' | 'monthly' | 'daily'; radius_km: number; plan: string; active: boolean; council: string | null }
 export async function getPrefs(token: string) { needLive(); return live<Prefs>(`/api/preferences${qs({ token })}`) }
 export async function savePrefs(token: string, p: Partial<Prefs>) {
   needLive(); return live<Prefs>(`/api/preferences${qs({ token })}`, { method: 'PUT', body: JSON.stringify(p) })

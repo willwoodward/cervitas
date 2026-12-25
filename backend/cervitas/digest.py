@@ -388,6 +388,72 @@ def build(
     }
 
 
+# --------------------------------------------------------------------------- street-level alerts
+
+ALERT_TYPES = ("planning", "roadworks", "event")  # things that happen at a place; NI-wide notices stay weekly
+
+
+def _km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    from .geo import haversine_km
+
+    return haversine_km(lat1, lng1, lat2, lng2)
+
+
+def build_alerts(*, lat: float, lng: float, types: list[str], radius_km: float, since: str) -> dict[str, Any]:
+    """Street-level alerts: only what's new (first seen after `since`) within `radius_km` of the postcode, for
+    place-based types. Items placed only at a town centre (planned roadworks) are left out: too vague for a
+    street. An empty result means no email."""
+    fe = config.FRONTEND_URL
+    wanted = [t for t in types if t in ALERT_TYPES] or list(ALERT_TYPES)
+    # A rough bounding box first, then the exact distance.
+    dlat, dlng = radius_km / 111.0, radius_km / 68.0
+    rows = db.query(
+        f"SELECT id, type, title, extra, starts_at, ends_at, lat, lng, location_label FROM items "
+        f"WHERE hidden=0 AND type IN ({','.join('?' * len(wanted))}) AND first_seen_at > ? AND lat IS NOT NULL "
+        "AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?",
+        (*wanted, since, lat - dlat, lat + dlat, lng - dlng, lng + dlng),
+    )
+    labels = {"planning": "New planning applications", "roadworks": "New roadworks", "event": "New events"}
+    sections: list[dict[str, Any]] = []
+    for kind in wanted:
+        found = []
+        for r in rows:
+            extra = json.loads(r["extra"] or "{}")
+            if r["type"] != kind or extra.get("approx_location"):
+                continue
+            d = _km(lat, lng, r["lat"], r["lng"])
+            if d > radius_km:
+                continue
+            what = r["title"] if len(r["title"]) <= 160 else r["title"][:157].rstrip() + "…"  # short title if enriched
+            where = extra.get("address") or extra.get("venue") or r["location_label"] or ""
+            when = _range(r["starts_at"], r["ends_at"]) if kind != "planning" else ""
+            line = ". ".join(x for x in (where, when, f"{d * 1000:.0f} m away" if d < 1 else f"{d:.1f} km away") if x)
+            found.append((d, {"title": what, "url": f"{fe}/item/{r['id']}", "line": line + "."}))
+        found.sort(key=lambda x: x[0])
+        if found:
+            items = [f for _, f in found]
+            sections.append(
+                {
+                    "kind": kind,
+                    "label": labels[kind],
+                    "items": items[:6],
+                    "more": max(len(items) - 6, 0),
+                    "href": f"{fe}/map?types={kind}&near={lat},{lng}",
+                    "all": "See them on the map",
+                    "note": "",
+                }
+            )
+    count = sum(len(s["items"]) + s["more"] for s in sections)
+    near = f"{radius_km * 1000:.0f} m" if radius_km < 1 else f"{radius_km:g} km"
+    return {
+        "sections": sections,
+        "item_count": count,
+        "intro": f"{fmt_date(datetime.now(UTC).isoformat(), weekday=True)}. New since we last wrote, within {near} of you.",
+        "preheader": f"{count} new thing{'s' if count != 1 else ''} within {near} of your postcode.",
+        "radius_label": near,
+    }
+
+
 def render(
     ctx: dict,
     *,
@@ -398,11 +464,14 @@ def render(
     lng: float | None = None,
     cadence: str = "weekly",
     sample: bool = False,
+    subject: str | None = None,
+    heading: str | None = None,
 ) -> tuple[str, str]:
-    subject = f"Your {cadence} Cervitas summary for {place}"
+    subject = subject or f"Your {cadence} Cervitas summary for {place}"
     html = env.get_template("email/digest.html").render(
         **ctx,
         subject=subject,
+        heading=heading,
         place=place,
         postcode=postcode,
         token=token,
@@ -452,6 +521,27 @@ def for_postcode(
         ctx, place=place, postcode=a["postcode"], lat=a["lat"], lng=a["lng"], sample=sample, token="preview"
     )
     return subject, html, text_version(ctx, subject), ctx
+
+
+def alerts_for_postcode(postcode: str, radius_km: float = 1, days: int = 7) -> tuple[str, str, dict]:
+    """Preview a street-alert email: what's new within `radius_km` over the last `days` days."""
+    a = queries.area(postcode)
+    if not a:
+        raise ValueError("Unknown or non-NI postcode")
+    since = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    ctx = build_alerts(lat=a["lat"], lng=a["lng"], types=list(ALERT_TYPES), radius_km=radius_km, since=since)
+    subject, html = render(
+        ctx,
+        place=a["place_name"] or postcode,
+        postcode=a["postcode"],
+        lat=a["lat"],
+        lng=a["lng"],
+        cadence="daily",
+        token="preview",
+        subject=f"New near {a['postcode']}: {ctx['item_count']} within {ctx['radius_label']}",
+        heading=f"New within {ctx['radius_label']} of {a['postcode']}",
+    )
+    return subject, html, ctx
 
 
 def render_for_postcode(postcode: str, types: list[str] | None = None, radius_km: float = 10) -> str:
@@ -527,24 +617,37 @@ def send_sample(email: str, postcode: str, types: list[str] | None = None, topic
 
 
 def send_due(frequency: str = "weekly", dry_run: bool = False) -> dict:
-    period = 7 if frequency == "weekly" else 31
+    """Send everyone on this schedule. "daily" is street-level alerts: only new things within the subscriber's
+    radius since their last email, and no email at all on days with nothing new."""
+    period = {"weekly": 7, "monthly": 31, "daily": 1}[frequency]
     subs = db.query("SELECT * FROM subscribers WHERE active=1 AND confirmed=1 AND frequency=?", (frequency,))
     sent = skipped = failed = 0
     for s in subs:
-        ctx = build(
-            lat=s["lat"],
-            lng=s["lng"],
-            council=s["council_slug"],
-            types=json.loads(s["types"]) or list(TYPES),
-            topics=json.loads(s["topics"]),
-            radius_km=s["radius_km"],
-            period_days=period,
-        )
+        council = BY_SLUG[s["council_slug"]].short if s["council_slug"] else "your area"
+        place = s["dea"] or council
+        if frequency == "daily":
+            since = s["last_sent_at"] or (datetime.now(UTC) - timedelta(days=1)).replace(microsecond=0).isoformat()
+            ctx = build_alerts(
+                lat=s["lat"],
+                lng=s["lng"],
+                types=json.loads(s["types"]) or list(ALERT_TYPES),
+                radius_km=s["radius_km"],
+                since=since,
+            )
+        else:
+            ctx = build(
+                lat=s["lat"],
+                lng=s["lng"],
+                council=s["council_slug"],
+                types=json.loads(s["types"]) or list(TYPES),
+                topics=json.loads(s["topics"]),
+                radius_km=s["radius_km"],
+                period_days=period,
+            )
         if not ctx["item_count"]:
             skipped += 1
             continue
-        council = BY_SLUG[s["council_slug"]].short if s["council_slug"] else "your area"
-        place = s["dea"] or council
+        alert = frequency == "daily"
         subject, html = render(
             ctx,
             place=place,
@@ -552,7 +655,9 @@ def send_due(frequency: str = "weekly", dry_run: bool = False) -> dict:
             token=s["token"],
             lat=s["lat"],
             lng=s["lng"],
-            cadence="weekly" if frequency == "weekly" else "monthly",
+            cadence=frequency,
+            subject=f"New near {s['postcode']}: {ctx['item_count']} within {ctx['radius_label']}" if alert else None,
+            heading=f"New within {ctx['radius_label']} of {s['postcode']}" if alert else None,
         )
         if dry_run:
             sent += 1

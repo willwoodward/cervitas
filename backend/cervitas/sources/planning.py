@@ -1,9 +1,13 @@
-"""Planning applications from the NI Planning Portal's public register (10 of 11 councils;
-Mid Ulster runs its own system)."""
+"""Planning applications: the NI Planning Portal's public register (10 of 11 councils), and Mid Ulster's
+own weekly "applications validated" lists."""
 
 from __future__ import annotations
 
+import html
+import io
 import os
+import re
+import zipfile
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
@@ -113,3 +117,106 @@ def _app_type(ref: str) -> str | None:
 
 
 register(Source("planning-ni", "NI Planning Portal", WEB, "planning", _fetch, every_hours=12, group="planning"))
+
+
+# --------------------------------------------------------------------------- Mid Ulster (its own weekly lists)
+
+MU_BASE = "https://www.midulstercouncil.org"
+MU_LIST = f"{MU_BASE}/planning/applications-received"
+MU_SEARCH = f"{MU_BASE}/planning/search,-view-and-comment-on-planning-applications"
+_MONTH_NAMES = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+]
+
+
+def _mu_week(href: str) -> tuple[int, int, int]:
+    """Sort key from a file name like "Applications-validated-14-18-December-2026.docx.aspx" (the week's end)."""
+    m = re.search(r"-(\d{1,2})-([A-Za-z]+)-(\d{2,4})\.docx", href)
+    if not m:
+        return (0, 0, 0)
+    month = next((i + 1 for i, n in enumerate(_MONTH_NAMES) if m.group(2).lower().startswith(n[:3])), 0)
+    year = int(m.group(3))
+    return (year + 2000 if year < 100 else year, month, int(m.group(1)))
+
+
+def parse_mu_docx(data: bytes) -> list[dict]:
+    """Rows of a weekly "Applications validated" Word table. Agent names and addresses are left out."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        xml = z.read("word/document.xml").decode("utf-8")
+    xml = re.sub(r"<w:(?:br|cr)\s*/>", "<w:t>, </w:t>", xml)  # line breaks inside a cell
+    rows = []
+    for tr in re.findall(r"(?s)<w:tr[ >].*?</w:tr>", xml):
+        cells = []
+        for tc in re.findall(r"(?s)<w:tc>.*?</w:tc>", tr):
+            paras = [
+                "".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", p)) for p in re.findall(r"(?s)<w:p[ >].*?</w:p>", tc)
+            ]
+            text = ", ".join(" ".join(html.unescape(p).split()) for p in paras if p.strip())
+            cells.append(re.sub(r"\s*,(\s*,)+", ",", text).strip(" ,"))
+        if len(cells) >= 3 and re.match(r"LA09/\d{4}/\d+", cells[0]):
+            rows.append({"reference": cells[0], "proposal": cells[1], "address": cells[2]})
+    return rows
+
+
+def _fetch_mid_ulster(weeks: int = 2) -> Iterable[Item]:
+    page = http.get(MU_LIST).text
+    links = sorted(
+        set(re.findall(r'href="(/getmedia/[^"]+Applications-validated[^"]+\.docx\.aspx)"', page)), key=_mu_week
+    )
+    for href in links[-weeks:]:
+        y, m, d = _mu_week(href)
+        week_end = to_iso(datetime(y, m, d, tzinfo=UTC)) if y else None
+        for row in parse_mu_docx(http.get(MU_BASE + href).content):
+            ref, address, proposal = row["reference"], row["address"], row["proposal"]
+            it = Item(
+                source_id="planning-mid-ulster",
+                external_id=ref,
+                type="planning",
+                title=proposal[:160] or ref,
+                url=MU_SEARCH,
+                summary=f"{proposal} — {address}" if address else proposal,
+                body=proposal,
+                published_at=week_end,
+                status_raw="Received",
+                location_label=address,
+                council_slug="mid-ulster",
+                extra={
+                    "reference": ref,
+                    "address": address,
+                    "proposal": proposal,
+                    "application_status": "Received",
+                    "received": week_end,
+                    "application_type": _app_type(ref),
+                    "list_url": MU_BASE + href,
+                },
+            )
+            pc = geo.find_postcode(address)
+            hit = geo.lookup_postcode(pc) if pc else None
+            loc = (hit["lat"], hit["lng"], None) if hit and hit.get("lat") else geo.locate_text(address)
+            if loc:
+                it.lat, it.lng = loc[0], loc[1]
+            yield it
+
+
+register(
+    Source(
+        "planning-mid-ulster",
+        "Mid Ulster District Council",
+        MU_LIST,
+        "planning",
+        _fetch_mid_ulster,
+        every_hours=24,
+        group="planning",
+    )
+)

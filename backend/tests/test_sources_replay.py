@@ -5,6 +5,8 @@ the daily run would quietly find nothing.
 Counts can drift as dates pass (sources skip past events), so a parser passes if it still finds at least
 a third of what it found when recorded. Re-record when a site changes on purpose."""
 
+import re
+
 import httpx
 import pytest
 
@@ -62,3 +64,29 @@ def test_event_price():
     assert price_of("Tickets £12.50") == "paid"
     assert price_of("Free parking on site") is None
     assert price_of("Family fun day") is None
+
+
+def test_planned_roadworks_rows():
+    from cervitas.sources.roads import parse_planned
+
+    fx = replay.load("trafficwatchni")
+    table = next(e["json"]["table"] for e in fx["responses"] if e.get("path") == "twni")
+    items = parse_planned(table)
+    assert len(items) > 100, "the 21-day search lists far more than today's map"
+    assert all(i.external_id.startswith("ROAD_WORKS:") and i.title for i in items)
+    assert sum(1 for i in items if i.lat) > len(items) * 0.8, "most are placed at a town"
+    assert all(i.extra["approx_location"] for i in items)
+
+
+def test_mid_ulster_weekly_list():
+    import base64
+
+    from cervitas.sources.planning import _mu_week, parse_mu_docx
+
+    fx = replay.load("planning-mid-ulster")
+    docx = next(base64.b64decode(e["body"]) for e in fx["responses"] if ".docx" in e["path"])
+    rows = parse_mu_docx(docx)
+    assert len(rows) > 5 and all(r["reference"].startswith("LA09/") for r in rows)
+    assert not any("agent" in k for r in rows for k in r), "agent names and addresses are not kept"
+    assert not any(re.search(r"[a-z][A-Z][a-z]", r["address"]) for r in rows), "line breaks become separators"
+    assert _mu_week("x-30-Nov-4-December-2026.docx.aspx") == (2026, 12, 4)

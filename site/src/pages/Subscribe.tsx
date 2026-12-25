@@ -7,6 +7,7 @@ import { TYPE_META } from '../lib/format'
 import type { Area, ItemType } from '../lib/types'
 
 const TYPES: ItemType[] = ['consultation', 'planning', 'roadworks', 'council_meeting', 'event', 'funding']
+const RADII: [number, string][] = [[0.5, 'Your street (500 m)'], [1, 'Your neighbourhood (1 km)'], [2, 'About 2 km'], [5, 'Your town (5 km)'], [10, 'Your wider area (10 km)']]
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function Subscribe() {
@@ -17,7 +18,8 @@ export default function Subscribe() {
   const [pc, setPc] = useState(params.get('postcode') || '')
   const [area, setArea] = useState<Area | null>(null)
   const [types, setTypes] = useState<Set<ItemType>>(new Set(TYPES))
-  const [freq, setFreq] = useState<'weekly' | 'monthly'>('weekly')
+  const [freq, setFreq] = useState<'weekly' | 'monthly' | 'daily'>('weekly')
+  const [radius, setRadius] = useState(10)
   const [email, setEmail] = useState('')
   const [plan, setPlan] = useState<'free' | 'org'>('free')
   const [err, setErr] = useState('')
@@ -46,7 +48,7 @@ export default function Subscribe() {
     if (step === 6) {
       setBusy(true)
       try {
-        const r = await subscribe({ email, postcode: area!.postcode, types: [...types], topics: [], frequency: freq, radius_km: 10, plan })
+        const r = await subscribe({ email, postcode: area!.postcode, types: [...types], topics: [], frequency: freq, radius_km: radius, plan })
         if (r.checkout_url) { window.location.href = r.checkout_url; return }
         setDone(r.message); setStep(7)
       } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
@@ -100,7 +102,17 @@ export default function Subscribe() {
           )}
           {step === 4 && (
             <div className="stack gap-16"><h1 className="h1">How often?</h1>
-              <div className="row gap-12"><Choice on={freq === 'weekly'} onClick={() => setFreq('weekly')} title="Every week" text="A short email every Sunday" /><Choice on={freq === 'monthly'} onClick={() => setFreq('monthly')} title="Every month" text="One longer email on the first Sunday" /></div>
+              <div className="row gap-12">
+                <Choice on={freq === 'weekly'} onClick={() => { setFreq('weekly'); if (radius < 2) setRadius(10) }} title="Every week" text="A short email every Sunday" />
+                <Choice on={freq === 'monthly'} onClick={() => { setFreq('monthly'); if (radius < 2) setRadius(10) }} title="Every month" text="One longer email on the first Sunday" />
+                <Choice on={freq === 'daily'} onClick={() => { setFreq('daily'); if (radius > 2) setRadius(1) }} title="Street alerts" text="An email only on days something new turns up near you: planning, roadworks and events" />
+              </div>
+              <div className="field" style={{ maxWidth: 420 }}>
+                <label htmlFor="radius">{freq === 'daily' ? 'How close to your postcode?' : 'Planning and roadworks within'}</label>
+                <select id="radius" className="select" value={radius} onChange={(e) => setRadius(+e.target.value)}>
+                  {RADII.map(([km, label]) => <option key={km} value={km}>{label}</option>)}
+                </select>
+              </div>
             </div>
           )}
           {step === 5 && (

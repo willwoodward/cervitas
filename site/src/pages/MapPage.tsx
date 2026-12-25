@@ -1,19 +1,17 @@
-import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Layout'
 import { Pill, TypeIcon, useTitle } from '../components/ui'
 import { ALL_TYPES, rememberedArea, streamMapItems } from '../lib/api'
 import { TYPE_META, date, dateRange, itemHref, present } from '../lib/format'
-import { NI_BOUNDS, addCouncilLines, addIcons, addRelief, clusterCounts, clusterRings, councilHover, markMyArea, maplibregl, newMap, roadFor, toFC } from '../lib/map'
+import { createClusters, type Clusters } from '../lib/clusters'
+import { NI_BOUNDS, addCouncilLines, addIcons, addRelief, markMyArea, maplibregl, newMap, roadFor, toFC } from '../lib/map'
 import type { Item, ItemType } from '../lib/types'
-import type { Map3DHandle } from '../components/Map3D'
 
 // The list only draws this many rows at first: rebuilding a long list after every pan was what made
 // scrolling the map feel sticky.
 const LIST_PAGE = 20
 
-const Map3D = lazy(() => import('../components/Map3D'))
-const can3d = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')) } catch { return false } })()
 
 type When = 'now' | 'week' | 'any'
 const WHEN: [When, string][] = [['now', 'Happening now'], ['week', 'Next 7 days'], ['any', 'Any time']]
@@ -63,13 +61,12 @@ export default function MapPage() {
   const [limit, setLimit] = useState(LIST_PAGE) // rows drawn in the list; "Show more" adds another page
   const [hot, setHot] = useState<string | null>(null)
   const [selId, setSelId] = useState<string | null>(params.get('id'))
+  const clustersRef = useRef<Clusters | null>(null)
   const [sheet, setSheet] = useState(false)
   const [more, setMore] = useState(false) // phones: filters folded away so the map stays visible
   const panel = useRef<HTMLElement>(null)
   const [inset, setInset] = useState({ left: 0, bottom: 0 })
   const framed = useRef(false)
-  const [three, setThree] = useState(params.get('view') === '3d' && can3d)
-  const m3 = useRef<Map3DHandle | null>(null)
 
   const byId = useMemo(() => new Map((all.data || []).map((i) => [i.id, i])), [all.data])
   // While loading, keep a button for every type still on its way, so the panel doesn't jump about.
@@ -106,14 +103,16 @@ export default function MapPage() {
     // appear the moment they arrive. Council lines follow when their file does, drawn underneath.
     const setup = () => {
       addIcons(map)
-      map.addSource('items', { type: 'geojson', data: toFC([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 13, clusterProperties: clusterCounts })
+      // Notices are drawn by createClusters (HTML markers that split and merge smoothly). This source holds
+      // the same notices, unclustered, for the layers that sit under them (today's pulse, map-ready check).
+      map.addSource('items', { type: 'geojson', data: toFC([]), promoteId: 'id' })
       // Opacity starts at 0 and is raised once notices arrive, so they fade in rather than pop.
       map.addLayer({ id: 'clusters', type: 'circle', source: 'items', filter: ['has', 'point_count'],
         paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0, 'circle-opacity-transition': { duration: 600, delay: 0 }, 'circle-stroke-opacity-transition': { duration: 600, delay: 0 }, 'circle-radius-transition': { duration: 400, delay: 0 }, 'circle-color': '#2257D6', 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 26, 200, 32], 'circle-stroke-width': 4, 'circle-stroke-color': '#FFFFFF' } })
       map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'items', filter: ['has', 'point_count'],
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#FFFFFF', 'text-opacity': 0, 'text-opacity-transition': { duration: 600, delay: 0 } } })
       map.addLayer({ id: 'points', type: 'symbol', source: 'items', filter: ['!', ['has', 'point_count']],
-        layout: { 'icon-image': ['concat', 't-', ['get', 'type']], 'icon-size': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': 0, 'icon-opacity-transition': { duration: 600, delay: 0 } } })
+        layout: { visibility: 'none', 'icon-image': ['concat', 't-', ['get', 'type']], 'icon-size': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': 0, 'icon-opacity-transition': { duration: 600, delay: 0 } } })
       // A soft glow where planning applications cluster, at country scale only.
       map.addSource('heat', { type: 'geojson', data: toFC([]) })
       map.addLayer({ id: 'planning-heat', type: 'heatmap', source: 'heat', maxzoom: 10, paint: {
@@ -146,35 +145,22 @@ export default function MapPage() {
         paint: { 'line-color': '#FFC933', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 11] } }, 'clusters')
       map.addSource('sel', { type: 'geojson', data: toFC([]) })
       map.addLayer({ id: 'sel-halo', type: 'circle', source: 'sel', paint: { 'circle-radius': 30, 'circle-color': '#2257D6', 'circle-opacity': 0.18, 'circle-stroke-color': '#2257D6', 'circle-stroke-width': 2 } }, 'points')
-      // Clusters are drawn as rings split by type (HTML markers); the circle layers stay invisible and
-      // only hold their place in the layer order.
-      clusterRings(map, 'items', async (id, at) => {
-        const z = await (map.getSource('items') as maplibregl.GeoJSONSource).getClusterExpansionZoom(id)
-        map.easeTo({ center: at, zoom: z + 0.3 })
-      })
-      map.on('click', 'points', (e) => { const id = e.features?.[0]?.properties?.id; if (id) setSelId(id) })
       // A quick preview on hover (mouse only), before clicking.
       const card = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-card', offset: 22, maxWidth: '280px' })
-      map.on('mouseenter', 'points', (e) => {
-        if (!window.matchMedia('(hover: hover)').matches) return
-        const f = e.features?.[0], it = f && byIdRef.current.get(f.properties?.id)
-        if (!f || !it) return
+      const hover = (id: string | null, at: [number, number]) => {
+        const it = id && byIdRef.current.get(id)
+        if (!it || !window.matchMedia('(hover: hover)').matches) { card.remove(); return }
         const pr = present(it)
         const el = document.createElement('div')
         const kind = document.createElement('span'); kind.className = 'hc-kind'; kind.textContent = TYPE_META[it.type].label; kind.style.color = TYPE_META[it.type].bg
         const t = document.createElement('strong'); t.textContent = pr.title.length > 110 ? pr.title.slice(0, 108) + '…' : pr.title
         const sub = document.createElement('span'); sub.className = 'hc-sub'; sub.textContent = pr.pill?.text || pr.sub
         el.append(kind, t, sub)
-        const at = (f.geometry as GeoJSON.Point).coordinates as [number, number]
         // Open away from the side panel, which covers the left of the map on wide screens.
         card.options.anchor = map.project(at).x < 760 ? 'left' : undefined
         card.setLngLat(at).setDOMContent(el).addTo(map)
-      })
-      map.on('mouseleave', 'points', () => card.remove())
-      for (const l of ['points']) {
-        map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer' })
-        map.on('mouseleave', l, () => { map.getCanvas().style.cursor = '' })
       }
+      clustersRef.current = createClusters(map, { onPick: (id) => { card.remove(); setSelId(id) }, onHover: hover })
       const near = params.get('near')?.split(',').map(Number)
       if (near && near.length === 2 && near.every(Number.isFinite)) { framed.current = true; map.jumpTo({ center: [near[1], near[0]], zoom: 12.5 }) }
       setReady(true)
@@ -183,7 +169,6 @@ export default function MapPage() {
       }
       map.on('sourcedata', onData)
       addCouncilLines(map, () => linesRef.current, 'clusters').then(() => {
-        councilHover(map, ['points', 'clusters'])
         const mine = rememberedArea()
         if (mine) markMyArea(map, mine)
       }).catch(() => {})
@@ -191,7 +176,7 @@ export default function MapPage() {
     }
     if (map.isStyleLoaded()) setup()
     else map.once('style.load', setup)
-    return () => map.remove()
+    return () => { clustersRef.current?.destroy(); clustersRef.current = null; map.remove() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -243,14 +228,11 @@ export default function MapPage() {
     const map = mapRef.current
     if (!ready || !map) return
     ;(map.getSource('items') as maplibregl.GeoJSONSource).setData(toFC(filtered))
+    clustersRef.current?.setData(filtered)
     ;(map.getSource('heat') as maplibregl.GeoJSONSource | undefined)?.setData(toFC(filtered.filter((i) => i.type === 'planning')))
     const today = new Date().toDateString(), isToday = (d?: string | null) => !!d && new Date(d).toDateString() === today
     const todays = filtered.filter((i) => i.type !== 'planning' && (isToday(i.starts_at) || isToday(i.closes_at))).map((i) => i.id)
     if (map.getLayer('today-pulse')) map.setFilter('today-pulse', ['in', ['get', 'id'], ['literal', todays]])
-    if (all.data?.length) {
-      for (const [l, props] of [['points', ['icon-opacity']]] as const)
-        for (const prop of props) if (map.getPaintProperty(l, prop) === 0) map.setPaintProperty(l, prop, 1)
-    }
     // Rebuilding the list is the heaviest thing on this page, so it's done as a low-priority update
     // (scrolling and zooming stay smooth) and skipped when the same notices are still in view.
     let last = ''
@@ -306,10 +288,7 @@ export default function MapPage() {
     const focus = sel || (hot ? byId.get(hot) : null)
     ;(map.getSource('sel') as maplibregl.GeoJSONSource).setData(toFC(focus ? [focus] : []))
     // The selected notice lifts (bigger icon) and the others step back a little.
-    if (all.data?.length) {
-      map.setLayoutProperty('points', 'icon-size', sel ? ['case', ['==', ['get', 'id'], sel.id], 1.3, 1] : 1)
-      map.setPaintProperty('points', 'icon-opacity', sel ? ['case', ['==', ['get', 'id'], sel.id], 1, 0.55] : 1)
-    }
+    clustersRef.current?.setSelected(sel?.id ?? null)
   }, [sel, hot, ready, byId, all.data?.length])
 
   useEffect(() => {
@@ -344,9 +323,9 @@ export default function MapPage() {
     return n
   })
   // Until the map can say what's in view, list from the data directly.
-  const shown = three || !ready ? filtered.filter((i) => i.location).slice(0, 200) : inView
+  const shown = !ready ? filtered.filter((i) => i.location).slice(0, 200) : inView
   const loadingNow = !all.done
-  const status = !all.data ? 'Loading notices…' : three || !ready ? `${filtered.length.toLocaleString('en-GB')} ${filtered.length === 1 ? 'notice' : 'notices'} on the map` : `${inView.length >= 200 ? '200+' : inView.length} ${inView.length === 1 ? 'notice' : 'notices'} in view`
+  const status = !all.data ? 'Loading notices…' : !ready ? `${filtered.length.toLocaleString('en-GB')} ${filtered.length === 1 ? 'notice' : 'notices'} on the map` : `${inView.length >= 200 ? '200+' : inView.length} ${inView.length === 1 ? 'notice' : 'notices'} in view`
 
   const list = (
     <div className="in-view" role="list" aria-busy={loadingNow}>
@@ -383,16 +362,7 @@ export default function MapPage() {
         <h1 className="sr-only">Map of Northern Ireland</h1>
         <div className="map-shell">
           <div ref={el} style={{ position: 'absolute', inset: 0 }} />
-          {three && <Suspense fallback={null}><Map3D items={filtered} sel={selId} onPick={setSelId} councils={lines} handle={m3} inset={inset} /></Suspense>}
-          {three && <p className="map3d-tip" aria-hidden="true">Drag to move · Right-drag or Shift-drag to turn · Scroll to zoom</p>}
-          {three && (
-            <div className="map3d-ctl" role="group" aria-label="3D map controls">
-              <button type="button" aria-label="Zoom in" onClick={() => m3.current?.zoom(1.5)}>+</button>
-              <button type="button" aria-label="Zoom out" onClick={() => m3.current?.zoom(1 / 1.5)}>−</button>
-              <button type="button" aria-label="Reset view" onClick={() => m3.current?.home()}>⟲</button>
-            </div>
-          )}
-          {(loadingNow || (!three && !drawn && !!all.data?.length)) && !all.error && (
+          {(loadingNow || (!drawn && !!all.data?.length)) && !all.error && (
             <p className="map-loading" role="status">
               {all.loaded.size === 0 ? 'Loading notices…'
                 : loadingNow ? `Loading ${ALL_TYPES.filter((t) => t !== 'policing' && !all.loaded.has(t)).map((t) => TYPE_META[t].plural.toLowerCase()).join(', ') || 'notices'}…`
@@ -407,14 +377,6 @@ export default function MapPage() {
               <button type="button" className="btn" onClick={() => setSheet(true)}>{status.replace(' on the map', '').replace(' in view', '')}: list</button>
             </div>
             <div id="map-filters" className="mp-more">
-            {can3d && (
-              <div role="group" aria-label="Map view" className="seg" style={{ alignSelf: 'flex-start' }}>
-                {([[false, 'Flat map'], [true, '3D map']] as const).map(([v, label]) => (
-                  <button key={label} type="button" aria-pressed={three === v} style={{ minHeight: 40, padding: '0 14px', fontSize: 15 }}
-                    onClick={() => { setThree(v); const p = new URLSearchParams(params); if (v) p.set('view', '3d'); else p.delete('view'); setParams(p, { replace: true }) }}>{label}</button>
-                ))}
-              </div>
-            )}
             <div role="group" aria-label="When" className="seg" style={{ alignSelf: 'flex-start' }}>
               {WHEN.map(([id, label]) => <button key={id} type="button" aria-pressed={when === id} onClick={() => setWhen(id)} style={{ minHeight: 40, padding: '0 12px', fontSize: 15 }}>{label}</button>)}
             </div>

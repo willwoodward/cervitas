@@ -9,6 +9,7 @@ const LABEL: Record<SourceHealth['state'], [string, string]> = {
   new: ['New', '#475569'],
   warning: ['Last check had a problem', '#9A6700'],
   failing: ['Not working', '#A12A12'],
+  unreachable: ['Not checked daily', '#475569'],
 }
 
 /** Source health: is each source still being read properly? Linked from About. */
@@ -57,4 +58,4 @@ export default function SourceStatus() {
   )
 }
 
-const order = (r: SourceHealth) => ({ failing: 0, warning: 1, new: 2, ok: 3 })[r.state]
+const order = (r: SourceHealth) => ({ failing: 0, warning: 1, new: 2, unreachable: 3, ok: 4 })[r.state]

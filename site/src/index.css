@@ -123,7 +123,7 @@ p { margin: 0; }
 .mobile-nav { position: absolute; left: 16px; right: 16px; top: 80px; padding: 12px; border-radius: 22px; background: #fff; border: 1px solid #e4e6e1; box-shadow: 0 24px 60px rgba(15, 23, 42, .16); display: flex; flex-direction: column; gap: 4px; }
 .mobile-nav a { display: flex; align-items: center; min-height: 52px; padding: 0 16px; border-radius: 14px; font-size: 19px; font-weight: 600; text-decoration: none; color: var(--ink); }
 .mobile-nav a[aria-current='page'] { color: var(--blue-dark); background: var(--blue-tint); }
-@media (max-width: 1080px) { .hdr .nav, .hdr .cta { display: none; } .menu-btn { display: flex; } }
+@media (max-width: 1200px) { .hdr .nav, .hdr .cta { display: none; } .menu-btn { display: flex; } } /* 7 links + the button need ~1180px */
 
 /* ---------- footer */
 .ftr { position: relative; overflow: hidden; background: var(--ink); color: #e2e8f0; padding: 72px var(--gutter) 48px; margin-top: 40px; }
