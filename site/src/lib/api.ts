@@ -215,6 +215,23 @@ function nearestPlace(places: [string, number, number, number][], lat: number, l
   return best
 }
 
+/** The postcode nearest the device's location, for "Use my location". Asks the browser (the person
+ *  chooses whether to allow it), then asks postcodes.io, which already looks up typed postcodes. The
+ *  position is rounded to about 10 m and isn't stored anywhere. */
+export async function postcodeNearMe(): Promise<string> {
+  if (!('geolocation' in navigator)) throw new Error('Your browser can’t share your location. Type your postcode instead.')
+  const pos = await new Promise<GeolocationPosition>((ok, no) =>
+    navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60_000 }),
+  ).catch((e: GeolocationPositionError) => {
+    throw new Error(e.code === 1 ? 'Location is turned off for this site. Type your postcode instead.' : 'We couldn’t find where you are. Type your postcode instead.')
+  })
+  const lat = pos.coords.latitude.toFixed(4), lng = pos.coords.longitude.toFixed(4)
+  const r = await fetch(`https://api.postcodes.io/postcodes?lon=${lng}&lat=${lat}&limit=1&radius=2000`).catch(() => null)
+  const pc: string | undefined = r?.ok ? (await r.json()).result?.[0]?.postcode : undefined
+  if (!pc || !/^BT/i.test(pc)) throw new Error('You don’t seem to be in Northern Ireland right now. Type your postcode instead.')
+  return pc
+}
+
 export async function lookupArea(postcode: string): Promise<Area> {
   if (LIVE) return live<Area>(`/api/area${qs({ postcode })}`)
   const pc = normalisePostcode(postcode)

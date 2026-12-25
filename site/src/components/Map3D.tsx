@@ -279,7 +279,13 @@ export default function Map3D({ items, sel, onPick, councils, handle, inset = { 
       if (t.it.length === 1 || goal.dist <= HOME.dist / 6) pickRef.current(t.it[0].id)
       else { goal.x = t.x; goal.z = t.z; zoom(2.2) }
     }
-    const wh = (e: WheelEvent) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1) }
+    // Zoom in proportion to how far the wheel or trackpad moved: a trackpad sends many small steps and a
+    // mouse a few big ones, so a fixed step per event felt jumpy on one and sluggish on the other.
+    const wh = (e: WheelEvent) => {
+      e.preventDefault()
+      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1)
+      zoom(Math.exp(Math.max(-0.4, Math.min(0.4, -px * (e.ctrlKey ? 0.01 : 0.0025)))))
+    }
     const kd = (e: KeyboardEvent) => {
       const dir: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
       const a = dir[e.key]

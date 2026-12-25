@@ -3,6 +3,7 @@ import Contours, { contourXY } from '../components/Contours'
 import { Link, useNavigate } from 'react-router-dom'
 import { Page } from '../components/Layout'
 import { ItemRow, RowSkeleton, TypeIcon, useAsync, useTitle } from '../components/ui'
+import { LocateButton } from '../components/LocateButton'
 import { POSTCODE_RE, getBoundaries, getStats, listItems, mapItems, normalisePostcode, rememberedArea } from '../lib/api'
 import { TYPE_META, ago, date, present } from '../lib/format'
 import type { Item, ItemType } from '../lib/types'
@@ -34,7 +35,7 @@ export default function Home() {
     ? [[remembered.place_name || remembered.council?.name || 'Your area', remembered.lat, remembered.lng], ...TOWNS.filter((t) => t[0] !== remembered.place_name).slice(0, 4)]
     : TOWNS.slice(0, 5)
   const [town, setTown] = useState(0)
-  const [pc, setPc] = useState('')
+  const [pc, setPc] = useState(() => rememberedArea()?.postcode || '') // last time's postcode, ready to go
   const [err, setErr] = useState('')
   const [turn, setTurn] = useState(0)
   const pick = (i: number) => { if (i !== town) { setTown(i); setTurn((t) => t + 1) } }
@@ -68,7 +69,12 @@ export default function Home() {
                   style={{ flex: '1 1 200px', minWidth: 0, minHeight: 60, padding: '0 18px', border: 0, borderRadius: 16, background: 'transparent', color: 'var(--ink)', font: "600 23px var(--body)" }} />
                 <button type="submit" className="btn blue" style={{ flex: '1 0 auto', minHeight: 60, fontSize: 20, padding: '0 28px' }}>Show my area</button>
               </div>
-              <p id="postcode-help" role="status" style={{ fontSize: 17, color: err ? '#A12A12' : 'var(--ink-3)' }}>{err || 'No sign-up needed. We only use it to find your council and local area.'}</p>
+              <LocateButton onFound={(found) => { setPc(found); nav(`/area?postcode=${encodeURIComponent(found)}`) }} onError={setErr} />
+              <p id="postcode-help" role="status" style={{ fontSize: 17, color: err ? '#A12A12' : 'var(--ink-3)' }}>
+                {err || (remembered && pc === remembered.postcode
+                  ? `Your postcode from last time${remembered.place_name ? ` (${remembered.place_name})` : ''}. Type a different one to look somewhere else.`
+                  : 'No sign-up needed. We only use it to find your council and local area.')}
+              </p>
             </form>
           </div>
           <div style={{ flex: '1 1 520px', minWidth: 0, position: 'relative', aspectRatio: '1000 / 780', margin: '0 -3%' }}>

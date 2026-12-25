@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/Layout'
 import { Avatar, ErrorBox, ItemRow, RowSkeleton, SectionHead, useAsync, useTitle } from '../components/ui'
+import { LocateButton } from '../components/LocateButton'
 import { BIN_DAY, POSTCODE_RE, listItems, lookupArea, normalisePostcode, rememberArea, rememberedArea } from '../lib/api'
 import type { Area as AreaT, Item, ItemType, Person } from '../lib/types'
 
@@ -55,6 +56,7 @@ function AskPostcode({ onDone, inline }: { onDone: (pc: string) => void; inline?
       <label className="lbl" htmlFor="apc">Your postcode</label>
       <div className="row gap-8"><input id="apc" className="input" style={{ flex: '1 1 200px' }} autoComplete="postal-code" placeholder="e.g. BT42 1AA" value={pc} onChange={(e) => { setPc(e.target.value); setErr('') }} />
         <button className="btn blue" type="submit">Show my area</button></div>
+      <LocateButton onFound={onDone} onError={setErr} />
       {err && <p className="err" role="alert">{err}</p>}
     </form>
   )

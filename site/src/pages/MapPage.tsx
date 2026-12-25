@@ -1,12 +1,16 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Layout'
 import { Pill, TypeIcon, useTitle } from '../components/ui'
 import { ALL_TYPES, streamMapItems } from '../lib/api'
 import { TYPE_META, date, dateRange, itemHref, present } from '../lib/format'
-import { NI_BOUNDS, addCouncilLines, addIcons, maplibregl, newMap, toFC } from '../lib/map'
+import { NI_BOUNDS, addCouncilLines, addIcons, maplibregl, newMap, roadFor, toFC } from '../lib/map'
 import type { Item, ItemType } from '../lib/types'
 import type { Map3DHandle } from '../components/Map3D'
+
+// The list only draws this many rows at first: rebuilding a long list after every pan was what made
+// scrolling the map feel sticky.
+const LIST_PAGE = 40
 
 const Map3D = lazy(() => import('../components/Map3D'))
 const can3d = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')) } catch { return false } })()
@@ -53,6 +57,7 @@ export default function MapPage() {
   const linesRef = useRef(lines)
   linesRef.current = lines
   const [inView, setInView] = useState<Item[]>([])
+  const [limit, setLimit] = useState(LIST_PAGE) // rows drawn in the list; "Show more" adds another page
   const [hot, setHot] = useState<string | null>(null)
   const [selId, setSelId] = useState<string | null>(params.get('id'))
   const [sheet, setSheet] = useState(false)
@@ -83,6 +88,7 @@ export default function MapPage() {
     if (!el.current) return
     const map = newMap(el.current)
     mapRef.current = map
+    if (import.meta.env.DEV) (window as unknown as { __map: unknown }).__map = map // for local browser tests
     // On phones the panel sits along the bottom, so the controls go top right where they can be reached.
     const corner = window.innerWidth <= 800 ? 'top-right' : 'bottom-right'
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), corner)
@@ -99,6 +105,12 @@ export default function MapPage() {
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#FFFFFF', 'text-opacity': 0, 'text-opacity-transition': { duration: 600, delay: 0 } } })
       map.addLayer({ id: 'points', type: 'symbol', source: 'items', filter: ['!', ['has', 'point_count']],
         layout: { 'icon-image': ['concat', 't-', ['get', 'type']], 'icon-size': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': 0, 'icon-opacity-transition': { duration: 600, delay: 0 } } })
+      // The road a selected roadworks notice is on, in yellow with a dark edge, under the markers.
+      map.addSource('road', { type: 'geojson', data: toFC([]) })
+      map.addLayer({ id: 'road-casing', type: 'line', source: 'road', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#7A5A00', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 16] } }, 'clusters')
+      map.addLayer({ id: 'road-line', type: 'line', source: 'road', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FFC933', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 11] } }, 'clusters')
       map.addSource('sel', { type: 'geojson', data: toFC([]) })
       map.addLayer({ id: 'sel-halo', type: 'circle', source: 'sel', paint: { 'circle-radius': 30, 'circle-color': '#2257D6', 'circle-opacity': 0.18, 'circle-stroke-color': '#2257D6', 'circle-stroke-width': 2 } }, 'points')
       map.on('click', 'clusters', async (e) => {
@@ -160,9 +172,16 @@ export default function MapPage() {
       for (const [l, props] of [['clusters', ['circle-opacity', 'circle-stroke-opacity']], ['cluster-count', ['text-opacity']], ['points', ['icon-opacity']]] as const)
         for (const prop of props) if (map.getPaintProperty(l, prop) !== 1) map.setPaintProperty(l, prop, 1)
     }
+    // Rebuilding the list is the heaviest thing on this page, so it's done as a low-priority update
+    // (scrolling and zooming stay smooth) and skipped when the same notices are still in view.
+    let last = ''
     const update = () => {
       const b = map.getBounds()
-      setInView(filtered.filter((i) => i.location && b.contains([i.location.lng, i.location.lat])).slice(0, 200))
+      const next = filtered.filter((i) => i.location && b.contains([i.location.lng, i.location.lat])).slice(0, 200)
+      const key = next.map((i) => i.id).join()
+      if (key === last) return
+      last = key
+      startTransition(() => { setInView(next); setLimit(LIST_PAGE) })
     }
     update()
     map.on('moveend', update)
@@ -184,11 +203,25 @@ export default function MapPage() {
 
   useEffect(() => {
     const map = mapRef.current
+    if (ready && map && !sel) (map.getSource('road') as maplibregl.GeoJSONSource | undefined)?.setData(toFC([]))
+  }, [sel, ready])
+
+  useEffect(() => {
+    const map = mapRef.current
     if (!ready || !map || !sel?.location) return
-    const z = Math.max(map.getZoom(), 13)
+    // Roadworks zoom closer, to street level, where the base map includes small streets and their names.
+    const z = Math.max(map.getZoom(), sel.type === 'roadworks' ? 15 : 13)
     // Wide screens: the details card is on the right. Phones: it covers the top, the panel the bottom.
     map.easeTo({ center: [sel.location.lng, sel.location.lat], zoom: z, offset: window.innerWidth > 800 ? [(inset.left - 440) / 2, 0] : [0, 40] })
     const p = new URLSearchParams(params); p.set('id', sel.id); setParams(p, { replace: true })
+    // Roadworks: colour the road once the map has settled there (its road lines are loaded by then).
+    const road = map.getSource('road') as maplibregl.GeoJSONSource
+    road.setData(toFC([]))
+    if (sel.type === 'roadworks') {
+      const draw = () => road.setData(roadFor(map, sel))
+      map.once('idle', draw)
+      return () => { map.off('idle', draw) }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel?.id, ready])
 
@@ -212,7 +245,7 @@ export default function MapPage() {
           <div style={{ flex: 1 }}><div className="skeleton" style={{ height: 16, borderRadius: 8 }} /><div className="skeleton" style={{ height: 12, width: '55%', borderRadius: 8, marginTop: 8 }} /></div>
         </div>
       ))}
-      {shown.map((i) => {
+      {shown.slice(0, limit).map((i) => {
         const p = present(i)
         return (
           <button key={i.id} type="button" role="listitem" className={hot === i.id ? 'hot' : ''} onClick={() => { setSelId(i.id); setSheet(false) }}
@@ -222,6 +255,11 @@ export default function MapPage() {
           </button>
         )
       })}
+      {shown.length > limit && (
+        <button type="button" className="btn ghost small" style={{ margin: '8px 10px' }} onClick={() => setLimit((n) => n + LIST_PAGE)}>
+          Show more
+        </button>
+      )}
       {all.done && all.data && !shown.length && <p className="muted small" style={{ padding: 10 }}>Nothing here with these filters. Zoom out, or switch on more types.</p>}
     </div>
   )

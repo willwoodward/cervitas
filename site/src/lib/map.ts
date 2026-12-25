@@ -80,4 +80,31 @@ export function newMap(container: HTMLElement, opts: Partial<maplibregl.MapOptio
   return map
 }
 
+/** The stretch of road a roadworks notice is about, picked out of the base map's own road lines.
+ *  Notices give a point, the road's name ("Newry Road, WARRENPOINT – Lane closure") and DfI's road
+ *  number (A0002 = the A2), so we keep road lines with that name or number close to the point.
+ *  Only tiles already loaded are searched, so call it once the map has settled on the notice. */
+export function roadFor(map: MLMap, it: Item, radiusM = 700): GeoJSON.FeatureCollection {
+  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
+  if (it.type !== 'roadworks' || !it.location || !map.getSource('openmaptiles')) return empty
+  // Compare names without spaces or punctuation, so "Meeting House Road" matches "Meetinghouse Road".
+  const norm = (t: unknown) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  const name = norm(it.title.split(/,| – | - /)[0])
+  const m = /^([AMB])0*(\d+)$/i.exec(String(it.extra?.road || ''))
+  const ref = m ? `${m[1].toUpperCase()}${m[2]}` : null
+  const { lat, lng } = it.location
+  const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110540
+  const near = (c: number[]) => Math.hypot((c[0] - lng) * kx, (c[1] - lat) * ky) < radiusM
+  const lines = (g: GeoJSON.Geometry): number[][][] => g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []
+  const features: GeoJSON.Feature[] = []
+  for (const f of map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation_name' })) {
+    const p = f.properties || {}
+    const hit = (name.length > 3 && (norm(p.name) === name || norm(p['name:latin']) === name)) || (ref && String(p.ref || '') === ref)
+    if (!hit) continue
+    const parts = lines(f.geometry).filter((l) => l.some(near))
+    if (parts.length) features.push({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: parts } })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
 export { maplibregl }
