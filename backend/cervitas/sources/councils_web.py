@@ -28,7 +28,7 @@ GENERIC = re.compile(
     r"details|free|family fun|concert|exhibition)\b",
     re.I,
 )
-TIME_RE = re.compile(r"\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b", re.I)
+TIME_RE = re.compile(r"(?<![£$€\d.,])\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b", re.I)  # not "£22.50"
 
 
 def _all_dates(text: str) -> list[date]:
@@ -41,13 +41,62 @@ def _all_dates(text: str) -> list[date]:
     return sorted(out)
 
 
+MONTHS = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+]
+YEARLESS = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(" + "|".join(MONTHS) + r")\b", re.I)
+
+
+def _yearless_dates(text: str, href: str, today: date) -> list[date]:
+    """ "Tue, 5 January - Tue, 23 March": the year comes from the link (/events/2027/january/...) or, failing
+    that, is the next occurrence; an end date before its start runs into the next year."""
+    year_hint = re.search(r"/(20\d\d)/", href)
+    out: list[date] = []
+    for m in YEARLESS.finditer(text):
+        day, month = int(m.group(1)), MONTHS.index(m.group(2).lower()) + 1
+        year = int(year_hint.group(1)) if year_hint and not out else (out[0].year if out else today.year)
+        try:
+            d = date(year, month, day)
+        except ValueError:
+            continue
+        if not out and not year_hint and d < today - timedelta(days=183):
+            d = d.replace(year=d.year + 1)  # a start more than six months ago is next year's
+        if out and d < out[0]:
+            d = d.replace(year=d.year + 1)  # an end before its start runs into the next year
+        if d not in out:
+            out.append(d)
+        if len(out) == 2:
+            break
+    return out
+
+
+def price_of(text: str) -> str | None:
+    """ "free" / "paid" when the card says so (a price, or "free" / "no charge"), else None."""
+    if re.search(r"[£€]\s?\d", text):
+        return "paid"
+    if re.search(r"\b(free(?! parking)( entry| admission| event)?|no charge)\b", text, re.I):
+        return "free"
+    return None
+
+
 def _card(a: Node) -> Node | None:
     node, depth = a.parent, 0
     while node is not None and depth < 6:
         txt = node.text(separator=" ", strip=True)
         if len(txt) > 700:
             return None
-        if find_date(txt):
+        if find_date(txt) or YEARLESS.search(txt):
             return node
         node, depth = node.parent, depth + 1
     return None
@@ -80,7 +129,7 @@ def harvest_events(
                 continue
             seen_cards.add(card.mem_id)
             text = card.text(separator="  ", strip=True)
-            dates = _all_dates(text)
+            dates = _all_dates(text) or _yearless_dates(text, href, today)
             if not dates:
                 continue
             start, end = dates[0], dates[-1] if len(dates) > 1 else None
@@ -106,6 +155,8 @@ def harvest_events(
             if not location:
                 m = AT_RE.search(text)
                 location = m.group(1).strip(" ,.") if m else None
+            if location:
+                location = re.split(r"\s*\n\s*", location)[0].strip(" ,.") or None
             if location and title.lower() == location.lower():
                 continue
             desc = text
@@ -126,7 +177,7 @@ def harvest_events(
                 else None,
                 location_label=location,
                 council_slug=council,
-                extra={"organiser": "council", "venue": location},
+                extra={"organiser": "council", "venue": location, "price": price_of(text)},
             )
         nxt = doc.css_first('a[rel="next"], .pagination a.next, a.next')
         if not nxt:
@@ -170,6 +221,47 @@ EVENT_PAGES = [
         3,
     ),
     ("events-belfast", "Belfast City Council", "https://www.belfastcity.gov.uk/events", "belfast", None, 2),
+    (
+        "events-antrim-newtownabbey",
+        "Antrim and Newtownabbey Borough Council",
+        "https://antrimandnewtownabbey.gov.uk/events/",
+        "antrim-newtownabbey",
+        "/events/20",
+        1,
+    ),
+    (
+        "events-ards",
+        "Visit Ards and North Down",
+        "https://www.visitardsandnorthdown.com/whats-on",
+        "ards-north-down",
+        None,
+        2,
+    ),
+    (
+        "events-lisburn",
+        "Visit Lisburn Castlereagh",
+        "https://www.visitlisburncastlereagh.com/whats-on",
+        "lisburn-castlereagh",
+        None,
+        2,
+    ),
+    (
+        "events-fermanagh-omagh",
+        "Fermanagh Lakelands",
+        "https://www.fermanaghlakelands.com/whats-on",
+        "fermanagh-omagh",
+        None,
+        2,
+    ),
+    ("events-mid-ulster", "Visit Mid Ulster", "https://www.visitmidulster.com/whats-on", "mid-ulster", None, 3),
+    (
+        "events-newry",
+        "Visit Mourne Gullion Strangford",
+        "https://www.visitmournegullionstrangford.com/whats-on",
+        "newry-mourne-down",
+        None,
+        2,
+    ),
 ]
 
 

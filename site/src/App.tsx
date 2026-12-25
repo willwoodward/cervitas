@@ -24,6 +24,8 @@ const About = lazy(() => info().then((m) => ({ default: m.About })))
 const Corrections = lazy(() => info().then((m) => ({ default: m.Corrections })))
 const Organisations = lazy(() => info().then((m) => ({ default: m.Organisations })))
 const Admin = lazy(() => info().then((m) => ({ default: m.Admin })))
+const Events = lazy(() => import('./pages/Events'))
+const SourceStatus = lazy(() => import('./pages/SourceStatus'))
 const NotFound = lazy(() => info().then((m) => ({ default: m.NotFound })))
 
 // Once the first page is up, fetch the code for the others in the background (each is small), so
@@ -120,9 +122,11 @@ export default function App() {
           <Route path="/email" element={<EmailPreview />} />
           <Route path="/confirm" element={<Confirm />} />
           <Route path="/preferences" element={<Preferences />} />
+          <Route path="/events" element={<Events />} />
           <Route path="/events/new" element={<SubmitEvent />} />
           <Route path="/report" element={<Report />} />
           <Route path="/about" element={<About />} />
+          <Route path="/status" element={<SourceStatus />} />
           <Route path="/corrections" element={<Corrections />} />
           <Route path="/organisations" element={<Organisations />} />
           <Route path="/admin" element={<Admin />} />

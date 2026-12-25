@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { CalendarButtons, HaveYourSay } from '../components/HaveYourSay'
 import SourceText from '../components/SourceText'
 import { Page } from '../components/Layout'
 import { ErrorBox, ItemRow, Pill, TypeIcon, useAsync, useTitle } from '../components/ui'
@@ -11,19 +11,6 @@ import { label } from './Consultations'
 const BACK: Record<string, [string, string]> = {
   consultation: ['/consultations', 'Back to all consultations'], funding: ['/funding', 'Back to all funding'],
   council_meeting: ['/councils', 'Back to councils'],
-}
-
-function ics(i: Item) {
-  const when = i.closes_at || i.starts_at
-  if (!when) return null
-  const d = new Date(when)
-  const day = (x: Date) => x.toISOString().slice(0, 10).replace(/-/g, '')
-  const remind = i.closes_at ? new Date(d.getTime() - 7 * 864e5) : d
-  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cervitas NI//EN', 'BEGIN:VEVENT', `UID:${i.id}@cervitasni`,
-    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART;VALUE=DATE:${day(remind)}`,
-    `SUMMARY:${(i.closes_at ? 'Closes soon: ' : '') + i.title.replace(/[,;]/g, ' ')}`, `URL:${i.url}`,
-    `DESCRIPTION:${(i.closes_at ? `Closes ${date(i.closes_at, { year: true })}. ` : '') + i.url}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
-  return URL.createObjectURL(new Blob([body], { type: 'text/calendar' }))
 }
 
 export default function ItemPage() {
@@ -42,7 +29,6 @@ export default function ItemPage() {
 function Body({ i }: { i: Item }) {
   const ex = i.extra || {}
   const p = present(i)
-  const [cal, setCal] = useState<string | null>(null)
   const [back, backLabel] = BACK[i.type] || ['/map', 'Back to the map']
   const official = ex.respond_url || i.url
   const host = (() => { try { return new URL(official).hostname.replace(/^www\./, '') } catch { return 'the official site' } })()
@@ -88,17 +74,7 @@ function Body({ i }: { i: Item }) {
                 {facts.filter(([, v]) => v).map(([k, v]) => <div key={k} style={{ borderTop: '2px solid var(--ink)', paddingTop: 10 }}><dt className="muted">{k}</dt><dd style={{ margin: 0, fontWeight: 600, fontSize: 19, overflowWrap: 'anywhere' }}>{v}</dd></div>)}
               </dl>
             )}
-            {i.type === 'consultation' && (
-              <section className="stack gap-8"><h2 className="h3" style={{ fontSize: 28 }}>How do I respond?</h2>
-                <ol style={{ margin: 0, paddingLeft: 24, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <li>Open the official page using the button on this page.</li><li>Read the questions. You don’t have to answer them all.</li>
-                  <li>Write in your own words. Short answers count.</li><li>Send it before the closing date.</li>
-                </ol></section>
-            )}
-            {i.type === 'planning' && (
-              <section className="stack gap-8"><h2 className="h3" style={{ fontSize: 28 }}>How do I comment?</h2>
-                <p>Open the application on the planning portal and use “Make a comment”. Say how it would affect you, for example light, noise, traffic or parking. Comments are usually welcome for at least 14 days after the application is advertised.</p></section>
-            )}
+            <HaveYourSay i={i} official={official} host={host} />
             {body && <details><summary style={{ fontWeight: 700, cursor: 'pointer', minHeight: 44 }}>Full text from the source</summary><div style={{ marginTop: 12, color: 'var(--ink-2)' }}><SourceText text={body} base={i.url} /></div></details>}
             {docs.length > 0 && <section className="stack gap-8"><h2 className="h3" style={{ fontSize: 28 }}>Documents</h2>{docs.slice(0, 12).map((d) => <a key={d.url} href={d.url} target="_blank" rel="noopener">{d.title || d.kind || d.url}</a>)}</section>}
             {i.topics.length > 0 && <p className="muted">Topics: {i.topics.map(label).join(', ')}</p>}
@@ -119,8 +95,7 @@ function Body({ i }: { i: Item }) {
                     {i.closes_at && <li><strong>Closes {date(i.closes_at, { year: true })}</strong><br /><span className="muted">Last day to {i.type === 'funding' ? 'apply' : 'send your views'}</span></li>}
                     {i.type === 'consultation' && <li><strong>What happens next</strong><br /><span className="muted">The public body reads the replies and says what it plans to do.</span></li>}
                   </ol>
-                  {cal ? <a className="btn ghost" href={cal} download={`${i.id}.ics`}>Download the reminder</a>
-                    : <button type="button" className="btn ghost" onClick={() => setCal(ics(i))}>{i.closes_at ? 'Remind me before it closes' : 'Add to my calendar'}</button>}
+                  <CalendarButtons i={i} />
                 </>
               )}
               {i.location && <Link to={`/map?id=${i.id}&near=${i.location.lat},${i.location.lng}`} style={{ fontWeight: 700 }}>See it on the map</Link>}

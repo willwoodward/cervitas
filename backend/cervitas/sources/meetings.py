@@ -386,3 +386,96 @@ register(
         group="meetings",
     )
 )
+
+
+# --------------------------------------------------------------------------- Published schedules (ABC, Lisburn)
+
+SCHEDULE_WHEN = re.compile(
+    rf"(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTHS})\s+(20\d\d)(?:\D{{0,12}}?(\d{{1,2}})[:.](\d{{2}})\s*(am|pm))?",
+    re.I,
+)
+
+
+def _when(text: str) -> datetime | None:
+    m = SCHEDULE_WHEN.search(text)
+    if not m:
+        return None
+    d = find_date(m.group(0))
+    if not d:
+        return None
+    when = datetime.combine(d, datetime.min.time(), tzinfo=UTC)
+    if m.group(4):
+        h = int(m.group(4)) % 12 + (12 if m.group(6).lower() == "pm" else 0)
+        when = when.replace(hour=h, minute=int(m.group(5)))
+    return when
+
+
+def parse_schedule(html: str, council: str, source_id: str, url: str) -> list[Item]:
+    """A council's published list of upcoming meetings: table rows (committee | date | time), or a heading per
+    committee followed by a list of dates. No per-meeting pages, so each links to the schedule."""
+    doc = HTMLParser(html)
+    main = doc.css_first("main") or doc.css_first("#main-content") or doc.css_first("#content") or doc.body
+    out: dict[str, Item] = {}
+    if main is None:
+        return []
+
+    def add(committee: str, text: str) -> None:
+        when = _when(text)
+        if not when or not _in_window(when.date()):
+            return
+        special = (
+            " (special meeting)" if re.search(r"\bspecial\b", text, re.I) and "special" not in committee.lower() else ""
+        )
+        item = _meeting(council, source_id, committee + special, when, url, ext=f"{committee}|{when.isoformat()}")
+        out[item.external_id] = item
+
+    for row in main.css("tr"):
+        cells = [c.text(separator=" ", strip=True) for c in row.css("td")]
+        if len(cells) >= 2 and not SCHEDULE_WHEN.search(cells[0]):
+            add(cells[0], " ".join(cells[1:]))
+    for h in main.css("h2, h3, h4"):
+        name = h.text(strip=True)
+        nxt = h.next
+        while nxt is not None and nxt.tag in ("-text", "br"):
+            nxt = nxt.next
+        if nxt is not None and nxt.tag in ("ul", "ol") and name:
+            for li in nxt.css("li"):
+                add(name, li.text(separator=" ", strip=True))
+    return list(out.values())
+
+
+SCHEDULES = {
+    "meetings-abc": (
+        "armagh-banbridge-craigavon",
+        "Armagh City, Banbridge and Craigavon Borough Council",
+        "https://www.armaghbanbridgecraigavon.gov.uk/council/schedule-of-meetings/",
+    ),
+    "meetings-lisburn": (
+        "lisburn-castlereagh",
+        "Lisburn and Castlereagh City Council",
+        "https://www.lisburncastlereagh.gov.uk/council-and-performance/meetings-and-minutes/scheduled-meetings?delta=60",
+    ),
+}
+
+
+def _schedule(source_id: str, council: str, url: str):
+    def fetch() -> Iterable[Item]:
+        return parse_schedule(http.get(url).text, council, source_id, url.split("?")[0])
+
+    return fetch
+
+
+for sid, (slug, name, url) in SCHEDULES.items():
+    register(Source(sid, name, url, "council_meeting", _schedule(sid, slug, url), every_hours=24, group="meetings"))
+
+register(
+    Source(
+        "meetings-derry",
+        "Derry City and Strabane District Council",
+        "https://meetings.derrycityandstrabanedistrict.com/mgCalendarMonthView.aspx",
+        "council_meeting",
+        _moderngov("derry-strabane", "meetings-derry", "https://meetings.derrycityandstrabanedistrict.com"),
+        every_hours=12,
+        group="meetings",
+    )
+)

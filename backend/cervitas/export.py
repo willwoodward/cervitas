@@ -106,6 +106,13 @@ def run(out: Path) -> dict:
         _write(out / "councils" / f"{c.slug}.json", queries.council(c.slug))
     _write(out / "topics.json", queries.topic_list())
     _write(out / "sources.json", queries.source_list())
+    from . import health
+
+    _write(out / "health.json", health.export())
+    from . import bins
+
+    for c in COUNCILS:
+        _write(out / "bins" / f"{c.slug}.json", bins.export(c.slug))
     _write(out / "corrections.json", queries.corrections())
     _write(out / "map.geojson", _slim_map(queries.map_geojson()))
     for kind in ("councils", "deas", "assembly"):

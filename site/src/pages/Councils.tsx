@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { arrivedByTransition, transitionClick } from '../lib/transition'
 import { Page } from '../components/Layout'
-import { Avatar, ErrorBox, ItemRow, SectionHead, useAsync, useTitle } from '../components/ui'
+import { ErrorBox, ItemRow, SectionHead, useAsync, useTitle } from '../components/ui'
+import { RepCard } from '../components/RepCard'
 import { BIN_DAY, councilName, getBoundaries, getCouncil, getCouncils, rememberedArea } from '../lib/api'
 import { date, plural } from '../lib/format'
 import type { Item, ItemType, Person } from '../lib/types'
@@ -186,13 +187,12 @@ export function Council() {
                       <details key={dea} className="card" style={{ padding: 20 }} open={byDea.size <= 3}>
                         <summary style={{ fontWeight: 700, fontSize: 19, cursor: 'pointer', minHeight: 36 }}>{dea} ({ps.length} councillors)</summary>
                         <div className="stack gap-8" style={{ marginTop: 12 }}>
-                          {ps.map((p) => <a key={p.name} href={p.url || '#'} target="_blank" rel="noopener" className="row gap-12" style={{ alignItems: 'center', color: 'var(--ink)', textDecoration: 'none' }}>
-                            <Avatar initials={p.initials} colour={p.party_colour} photo={p.photo_url} size={44} /><span><strong>{p.name}</strong><br /><span className="muted small">{p.party}</span></span></a>)}
+                          {ps.map((p) => <RepCard key={p.name} r={p} size={44} />)}
                         </div>
                       </details>
                     ))}
                   </div>
-                ) : <p className="muted">We don’t list {d.name}’s councillors yet. <a href={d.website} target="_blank" rel="noopener">The council’s website</a> has them, by area.</p>}
+                ) : <p className="muted">We can’t list {d.name}’s councillors yet: its website doesn’t allow automated reading. <a href={d.website} target="_blank" rel="noopener">The council’s website</a> has them, by area.</p>}
               </div>
             </div>
           </section>

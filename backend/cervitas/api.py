@@ -120,6 +120,13 @@ def councils():
     return queries.councils()
 
 
+@app.get("/api/bins/{slug}")
+def bin_days(slug: str):
+    from . import bins
+
+    return bins.export(slug)
+
+
 @app.get("/api/councils/{slug}")
 def council(slug: str):
     c = queries.council(slug)
@@ -136,6 +143,13 @@ def topic_list():
 @app.get("/api/sources")
 def sources():
     return queries.source_list()
+
+
+@app.get("/api/health")
+def source_health():
+    from . import health
+
+    return health.export()
 
 
 @app.get("/api/corrections")

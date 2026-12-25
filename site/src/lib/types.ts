@@ -33,6 +33,9 @@ export interface Person {
   photo_url: string | null
   url: string | null
   area: string | null
+  /** Councillors: contact details from the council's own list, where it gives them */
+  phone?: string | null
+  email?: string | null
 }
 
 export interface Area {
@@ -76,6 +79,18 @@ export interface CouncilDetail extends CouncilSummary {
 }
 
 export interface Topic { slug: string; label: string; count: number }
+
+/** Source health, for the /status page */
+export interface SourceHealth {
+  id: string
+  name: string
+  state: 'ok' | 'warning' | 'failing' | 'new'
+  usual: number | null
+  last_run_at: string | null
+  last_ok: boolean | null
+  last_count: number | null
+  reason: string
+}
 
 export interface SourceInfo {
   id: string

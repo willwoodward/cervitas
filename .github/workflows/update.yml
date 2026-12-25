@@ -86,6 +86,23 @@ jobs:
         run: |
           if [ "$(date -u +%u)" = "1" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ steps.restore.outputs.fresh }}" = "true" ]; then uv run cervitas reps; fi
 
+      # A small slice of the bin-day sampling each day (about 5 lookups per council, 2 s apart).
+      - name: Sample bin collection days
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: backend
+        continue-on-error: true
+        env:
+          CERVITAS_BIN_BUDGET: 40
+        run: uv run cervitas bins
+
+      # Dry run: prints which GitHub issues it WOULD open/comment/close (2 bad runs in a row, one issue per
+      # source). To turn real issues on later: add `issues: write` to permissions, pass
+      # GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} in env and add --apply.
+      - name: Source health (dry run)
+        working-directory: backend
+        continue-on-error: true
+        run: uv run cervitas health
+
       - name: Export static data
         working-directory: backend
         env:

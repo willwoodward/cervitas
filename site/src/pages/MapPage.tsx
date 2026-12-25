@@ -2,9 +2,9 @@ import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState }
 import { Link, useSearchParams } from 'react-router-dom'
 import { Header } from '../components/Layout'
 import { Pill, TypeIcon, useTitle } from '../components/ui'
-import { ALL_TYPES, streamMapItems } from '../lib/api'
+import { ALL_TYPES, rememberedArea, streamMapItems } from '../lib/api'
 import { TYPE_META, date, dateRange, itemHref, present } from '../lib/format'
-import { NI_BOUNDS, addCouncilLines, addIcons, maplibregl, newMap, roadFor, toFC } from '../lib/map'
+import { NI_BOUNDS, addCouncilLines, addIcons, addRelief, clusterCounts, clusterRings, councilHover, markMyArea, maplibregl, newMap, roadFor, toFC } from '../lib/map'
 import type { Item, ItemType } from '../lib/types'
 import type { Map3DHandle } from '../components/Map3D'
 
@@ -18,9 +18,9 @@ const can3d = (() => { try { const c = document.createElement('canvas'); return 
 type When = 'now' | 'week' | 'any'
 const WHEN: [When, string][] = [['now', 'Happening now'], ['week', 'Next 7 days'], ['any', 'Any time']]
 
-function whenOk(i: Item, w: When) {
+function whenOk(i: Item, w: When, days = 7) {
   if (w === 'any') return true
-  const now = Date.now(), wk = now + 7 * 864e5
+  const now = Date.now(), wk = now + days * 864e5
   const s = i.starts_at ? Date.parse(i.starts_at) : null, e = i.ends_at ? Date.parse(i.ends_at) : null
   if (i.type === 'planning') return !!i.published_at && Date.parse(i.published_at) > now - (w === 'now' ? 14 : 30) * 864e5
   if (i.type === 'consultation' || i.type === 'funding') return i.status === 'open'
@@ -51,7 +51,10 @@ export default function MapPage() {
   const all = useMapItems()
   const initialTypes = params.get('types')?.split(',').filter((t): t is ItemType => ALL_TYPES.includes(t as ItemType))
   const [types, setTypes] = useState<Set<ItemType>>(new Set(initialTypes?.length ? initialTypes : ALL_TYPES))
-  const [when, setWhen] = useState<When>('any')
+  // Start on "Happening now" unless the link asks for another time (?when=week or any).
+  const [openedAt] = useState(() => Date.now())
+  const [days, setDays] = useState(7) // "Next 7 days" can be narrowed with the slider
+  const [when, setWhen] = useState<When>(() => { const w = params.get('when'); return w === 'week' || w === 'any' ? w : 'now' })
   const [q, setQ] = useState('')
   const [lines, setLines] = useState(true)
   const linesRef = useRef(lines)
@@ -73,15 +76,21 @@ export default function MapPage() {
   const available = useMemo(() => ALL_TYPES.filter((t) => (all.data || []).some((i) => i.type === t) || (!all.done && !all.loaded.has(t) && t !== 'policing')), [all.data, all.done, all.loaded])
   const counts = useMemo(() => {
     const c: Partial<Record<ItemType, number>> = {}
-    for (const i of all.data || []) if (whenOk(i, when)) c[i.type] = (c[i.type] || 0) + 1
+    for (const i of all.data || []) if (whenOk(i, when, days)) c[i.type] = (c[i.type] || 0) + 1
     return c
-  }, [all.data, when])
+  }, [all.data, when, days])
   const filtered = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-    return (all.data || []).filter((i) => types.has(i.type) && whenOk(i, when) &&
+    return (all.data || []).filter((i) => types.has(i.type) && whenOk(i, when, days) &&
       (!words.length || words.every((w) => `${i.title} ${i.location?.label || ''} ${i.extra?.address || ''} ${i.council?.name || ''}`.toLowerCase().includes(w))))
-  }, [all.data, types, when, q])
+  }, [all.data, types, when, days, q])
+  const byIdRef = useRef(byId)
+  useEffect(() => { byIdRef.current = byId }, [byId])
   const sel = selId ? byId.get(selId) || null : null
+  // A link to a notice (/map?id=…) must show it, even if it isn't happening now: widen to "Any time"
+  // once for that notice. Changing the filter afterwards is left alone.
+  const [widenedFor, setWidenedFor] = useState<string | null>(null)
+  if (sel && widenedFor !== sel.id) { setWidenedFor(sel.id); if (!whenOk(sel, when)) setWhen('any') }
 
   // ---- create map
   useEffect(() => {
@@ -97,7 +106,7 @@ export default function MapPage() {
     // appear the moment they arrive. Council lines follow when their file does, drawn underneath.
     const setup = () => {
       addIcons(map)
-      map.addSource('items', { type: 'geojson', data: toFC([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 13 })
+      map.addSource('items', { type: 'geojson', data: toFC([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 13, clusterProperties: clusterCounts })
       // Opacity starts at 0 and is raised once notices arrive, so they fade in rather than pop.
       map.addLayer({ id: 'clusters', type: 'circle', source: 'items', filter: ['has', 'point_count'],
         paint: { 'circle-opacity': 0, 'circle-stroke-opacity': 0, 'circle-opacity-transition': { duration: 600, delay: 0 }, 'circle-stroke-opacity-transition': { duration: 600, delay: 0 }, 'circle-radius-transition': { duration: 400, delay: 0 }, 'circle-color': '#2257D6', 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 26, 200, 32], 'circle-stroke-width': 4, 'circle-stroke-color': '#FFFFFF' } })
@@ -105,6 +114,30 @@ export default function MapPage() {
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#FFFFFF', 'text-opacity': 0, 'text-opacity-transition': { duration: 600, delay: 0 } } })
       map.addLayer({ id: 'points', type: 'symbol', source: 'items', filter: ['!', ['has', 'point_count']],
         layout: { 'icon-image': ['concat', 't-', ['get', 'type']], 'icon-size': 1, 'icon-allow-overlap': true }, paint: { 'icon-opacity': 0, 'icon-opacity-transition': { duration: 600, delay: 0 } } })
+      // A soft glow where planning applications cluster, at country scale only.
+      map.addSource('heat', { type: 'geojson', data: toFC([]) })
+      map.addLayer({ id: 'planning-heat', type: 'heatmap', source: 'heat', maxzoom: 10, paint: {
+        'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 6, 14, 10, 30], 'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 10, 1],
+        'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 9, 0.35, 10, 0],
+        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(23,128,90,0)', 0.3, 'rgba(23,128,90,0.18)', 0.7, 'rgba(23,128,90,0.32)', 1, 'rgba(23,128,90,0.45)'] } }, 'clusters')
+      // 3D buildings, only when the map is tilted (right-drag or two-finger drag).
+      if (map.getSource('openmaptiles')) {
+        map.addLayer({ id: 'buildings-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14, layout: { visibility: 'none' }, paint: {
+          'fill-extrusion-color': '#E6E1D6', 'fill-extrusion-opacity': 0.85,
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } }, 'clusters')
+        const tilt = () => { const v = map.getPitch() > 15 ? 'visible' : 'none'; if (map.getLayoutProperty('buildings-3d', 'visibility') !== v) map.setLayoutProperty('buildings-3d', 'visibility', v) }
+        map.on('pitchend', tilt)
+      }
+      // Today: a slow pulse behind notices that start, or close, today.
+      map.addLayer({ id: 'today-pulse', type: 'circle', source: 'items', filter: ['in', ['get', 'id'], ['literal', []]], paint: {
+        'circle-radius': 22, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#C94A2A', 'circle-stroke-width': 2, 'circle-stroke-opacity': 0.6 } }, 'clusters')
+
+      // Every road closure in view, at street level: a softer yellow under the selected one.
+      map.addSource('road-all', { type: 'geojson', data: toFC([]) })
+      map.addLayer({ id: 'road-all-casing', type: 'line', source: 'road-all', minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#7A5A00', 'line-opacity': 0.3, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 6, 17, 13] } }, 'clusters')
+      map.addLayer({ id: 'road-all-line', type: 'line', source: 'road-all', minzoom: 14, layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FFD666', 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 17, 9] } }, 'clusters')
       // The road a selected roadworks notice is on, in yellow with a dark edge, under the markers.
       map.addSource('road', { type: 'geojson', data: toFC([]) })
       map.addLayer({ id: 'road-casing', type: 'line', source: 'road', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -113,15 +146,32 @@ export default function MapPage() {
         paint: { 'line-color': '#FFC933', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 11] } }, 'clusters')
       map.addSource('sel', { type: 'geojson', data: toFC([]) })
       map.addLayer({ id: 'sel-halo', type: 'circle', source: 'sel', paint: { 'circle-radius': 30, 'circle-color': '#2257D6', 'circle-opacity': 0.18, 'circle-stroke-color': '#2257D6', 'circle-stroke-width': 2 } }, 'points')
-      map.on('click', 'clusters', async (e) => {
-        const f = e.features?.[0]
-        if (!f) return
-        const src = map.getSource('items') as maplibregl.GeoJSONSource
-        const z = await src.getClusterExpansionZoom(f.properties!.cluster_id)
-        map.easeTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom: z + 0.3 })
+      // Clusters are drawn as rings split by type (HTML markers); the circle layers stay invisible and
+      // only hold their place in the layer order.
+      clusterRings(map, 'items', async (id, at) => {
+        const z = await (map.getSource('items') as maplibregl.GeoJSONSource).getClusterExpansionZoom(id)
+        map.easeTo({ center: at, zoom: z + 0.3 })
       })
       map.on('click', 'points', (e) => { const id = e.features?.[0]?.properties?.id; if (id) setSelId(id) })
-      for (const l of ['clusters', 'points']) {
+      // A quick preview on hover (mouse only), before clicking.
+      const card = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'hover-card', offset: 22, maxWidth: '280px' })
+      map.on('mouseenter', 'points', (e) => {
+        if (!window.matchMedia('(hover: hover)').matches) return
+        const f = e.features?.[0], it = f && byIdRef.current.get(f.properties?.id)
+        if (!f || !it) return
+        const pr = present(it)
+        const el = document.createElement('div')
+        const kind = document.createElement('span'); kind.className = 'hc-kind'; kind.textContent = TYPE_META[it.type].label; kind.style.color = TYPE_META[it.type].bg
+        const t = document.createElement('strong'); t.textContent = pr.title.length > 110 ? pr.title.slice(0, 108) + '…' : pr.title
+        const sub = document.createElement('span'); sub.className = 'hc-sub'; sub.textContent = pr.pill?.text || pr.sub
+        el.append(kind, t, sub)
+        const at = (f.geometry as GeoJSON.Point).coordinates as [number, number]
+        // Open away from the side panel, which covers the left of the map on wide screens.
+        card.options.anchor = map.project(at).x < 760 ? 'left' : undefined
+        card.setLngLat(at).setDOMContent(el).addTo(map)
+      })
+      map.on('mouseleave', 'points', () => card.remove())
+      for (const l of ['points']) {
         map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer' })
         map.on('mouseleave', l, () => { map.getCanvas().style.cursor = '' })
       }
@@ -132,7 +182,12 @@ export default function MapPage() {
         if (e.sourceId === 'items' && e.isSourceLoaded && map.querySourceFeatures('items').length) { setDrawn(true); map.off('sourcedata', onData) }
       }
       map.on('sourcedata', onData)
-      addCouncilLines(map, () => linesRef.current, 'clusters').catch(() => {})
+      addCouncilLines(map, () => linesRef.current, 'clusters').then(() => {
+        councilHover(map, ['points', 'clusters'])
+        const mine = rememberedArea()
+        if (mine) markMyArea(map, mine)
+      }).catch(() => {})
+      addRelief(map).catch(() => {}) // hill shading and contours, once the rest is up
     }
     if (map.isStyleLoaded()) setup()
     else map.once('style.load', setup)
@@ -160,17 +215,41 @@ export default function MapPage() {
     if (!ready || !map || framed.current || selId) return
     if (!inset.left && !inset.bottom) return
     framed.current = true
-    map.fitBounds(NI_BOUNDS, { padding: { top: 24, right: 24, left: 24 + inset.left, bottom: 24 + inset.bottom }, duration: 0 })
+    const padding = { top: 24, right: 24, left: 24 + inset.left, bottom: 24 + inset.bottom }
+    const cam = map.cameraForBounds(NI_BOUNDS, { padding })
+    // A gentle settle into place on the first visit of a session (not on every return, and not with reduced motion).
+    if (cam && !matchMedia('(prefers-reduced-motion: reduce)').matches && !sessionStorage.getItem('cervitas.mapIntro')) {
+      sessionStorage.setItem('cervitas.mapIntro', '1')
+      map.jumpTo({ ...cam, zoom: (cam.zoom ?? 7) - 0.7 })
+      map.easeTo({ ...cam, duration: 1600, easing: (t) => 1 - Math.pow(1 - t, 3) })
+    } else map.fitBounds(NI_BOUNDS, { padding, duration: 0 })
   }, [ready, inset, selId])
+
+  // The "today" rings breathe slowly (about 12 frames a second, paused when there's nothing to show).
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = window.setInterval(() => {
+      if (document.hidden || !map.getLayer('today-pulse') || !map.queryRenderedFeatures({ layers: ['today-pulse'] }).length) return
+      const k = (performance.now() % 2400) / 2400
+      map.setPaintProperty('today-pulse', 'circle-radius', 18 + k * 16)
+      map.setPaintProperty('today-pulse', 'circle-stroke-opacity', 0.7 * (1 - k))
+    }, 80)
+    return () => window.clearInterval(t)
+  }, [ready])
 
   // ---- data -> map
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
     ;(map.getSource('items') as maplibregl.GeoJSONSource).setData(toFC(filtered))
+    ;(map.getSource('heat') as maplibregl.GeoJSONSource | undefined)?.setData(toFC(filtered.filter((i) => i.type === 'planning')))
+    const today = new Date().toDateString(), isToday = (d?: string | null) => !!d && new Date(d).toDateString() === today
+    const todays = filtered.filter((i) => i.type !== 'planning' && (isToday(i.starts_at) || isToday(i.closes_at))).map((i) => i.id)
+    if (map.getLayer('today-pulse')) map.setFilter('today-pulse', ['in', ['get', 'id'], ['literal', todays]])
     if (all.data?.length) {
-      for (const [l, props] of [['clusters', ['circle-opacity', 'circle-stroke-opacity']], ['cluster-count', ['text-opacity']], ['points', ['icon-opacity']]] as const)
-        for (const prop of props) if (map.getPaintProperty(l, prop) !== 1) map.setPaintProperty(l, prop, 1)
+      for (const [l, props] of [['points', ['icon-opacity']]] as const)
+        for (const prop of props) if (map.getPaintProperty(l, prop) === 0) map.setPaintProperty(l, prop, 1)
     }
     // Rebuilding the list is the heaviest thing on this page, so it's done as a low-priority update
     // (scrolling and zooming stay smooth) and skipped when the same notices are still in view.
@@ -188,6 +267,33 @@ export default function MapPage() {
     return () => { map.off('moveend', update) }
   }, [filtered, ready, all.data?.length])
 
+  // ---- every road closure in view as a yellow line, at street level. Roads are found in the base map's own
+  // tiles (roadFor), so this waits until the map has settled; found roads are remembered.
+  const roadCache = useRef(new Map<string, GeoJSON.FeatureCollection>())
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return
+    const works = filtered.filter((i) => i.type === 'roadworks' && i.location)
+    const draw = () => {
+      const src = map.getSource('road-all') as maplibregl.GeoJSONSource | undefined
+      if (!src) return
+      if (map.getZoom() < 14 || !works.length) { src.setData(toFC([])); return }
+      const b = map.getBounds(), features: GeoJSON.Feature[] = []
+      for (const r of works) {
+        if (!b.contains([r.location!.lng, r.location!.lat])) continue
+        let fc = roadCache.current.get(r.id)
+        if (!fc) { fc = roadFor(map, r); if (fc.features.length) roadCache.current.set(r.id, fc) }
+        features.push(...fc.features)
+      }
+      src.setData({ type: 'FeatureCollection', features })
+    }
+    // After each move, once the new tiles are in. (Not on every 'idle': setData itself causes one.)
+    const later = () => map.once('idle', draw)
+    later()
+    map.on('moveend', later)
+    return () => { map.off('moveend', later); map.off('idle', draw) }
+  }, [filtered, ready])
+
   useEffect(() => {
     const map = mapRef.current
     if (!ready || !map) return
@@ -199,7 +305,12 @@ export default function MapPage() {
     if (!ready || !map) return
     const focus = sel || (hot ? byId.get(hot) : null)
     ;(map.getSource('sel') as maplibregl.GeoJSONSource).setData(toFC(focus ? [focus] : []))
-  }, [sel, hot, ready, byId])
+    // The selected notice lifts (bigger icon) and the others step back a little.
+    if (all.data?.length) {
+      map.setLayoutProperty('points', 'icon-size', sel ? ['case', ['==', ['get', 'id'], sel.id], 1.3, 1] : 1)
+      map.setPaintProperty('points', 'icon-opacity', sel ? ['case', ['==', ['get', 'id'], sel.id], 1, 0.55] : 1)
+    }
+  }, [sel, hot, ready, byId, all.data?.length])
 
   useEffect(() => {
     const map = mapRef.current
@@ -256,7 +367,7 @@ export default function MapPage() {
         )
       })}
       {shown.length > limit && (
-        <button type="button" className="btn ghost small" style={{ margin: '8px 10px' }} onClick={() => setLimit((n) => n + LIST_PAGE)}>
+        <button type="button" className="btn ghost small" style={{ margin: '8px 4px 4px', alignSelf: 'flex-start', width: 'auto' }} onClick={() => setLimit((n) => n + LIST_PAGE)}>
           Show more
         </button>
       )}
@@ -307,6 +418,12 @@ export default function MapPage() {
             <div role="group" aria-label="When" className="seg" style={{ alignSelf: 'flex-start' }}>
               {WHEN.map(([id, label]) => <button key={id} type="button" aria-pressed={when === id} onClick={() => setWhen(id)} style={{ minHeight: 40, padding: '0 12px', fontSize: 15 }}>{label}</button>)}
             </div>
+            {when === 'week' && (
+              <label className="days-slider">
+                <span>Up to <strong>{days === 1 ? 'tomorrow' : new Date(openedAt + days * 864e5).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}</strong></span>
+                <input type="range" min={1} max={7} step={1} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="How many days ahead" aria-valuetext={`${days} day${days === 1 ? '' : 's'} ahead`} />
+              </label>
+            )}
             <div role="group" aria-label="Types" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
               {available.map((t) => (
                 <button key={t} type="button" className="type-toggle" aria-pressed={types.has(t)} onClick={() => toggle(t)}>

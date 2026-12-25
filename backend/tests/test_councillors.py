@@ -1,0 +1,59 @@
+"""Councillor parsers, run against saved copies of each council's page (no network)."""
+
+from pathlib import Path
+
+import pytest
+
+from cervitas import councillors as C
+from cervitas import geo
+
+FIX = Path(__file__).parent / "fixtures" / "councillors"
+
+# slug: (minimum people, share with a party, share with a phone)
+EXPECT = {
+    "antrim-newtownabbey": (38, 0.9, 0.8),
+    "armagh-banbridge-craigavon": (36, 0.9, 0.8),
+    "causeway-coast-glens": (38, 0.9, 0.7),
+    "fermanagh-omagh": (38, 0.0, 0.0),  # its list gives names and DEAs only
+    "lisburn-castlereagh": (38, 0.9, 0.9),
+    "mid-east-antrim": (36, 0.9, 0.8),
+    "newry-mourne-down": (35, 0.9, 0.9),
+}
+
+
+def _people(slug: str) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for html in (FIX / f"{slug}.html").read_text().split("<!--page-->"):
+        if html.strip():
+            for p in C.parse_lines(
+                C._lines(html), geo.deas_for_council(slug), surname_first=slug == "newry-mourne-down"
+            ):
+                out.setdefault(p["name"], p)
+    return out
+
+
+@pytest.mark.parametrize("slug", sorted(EXPECT))
+def test_listing_parses(slug):
+    least, party, phone = EXPECT[slug]
+    people = _people(slug)
+    deas = {d.lower() for d in geo.deas_for_council(slug)}
+    assert len(people) >= least
+    assert all((p["area"] or "").lower() in deas for p in people.values()), "every councillor has a real DEA"
+    assert sum(1 for p in people.values() if p["party"]) >= party * len(people)
+    assert sum(1 for p in people.values() if p["phone"]) >= phone * len(people)
+    assert not [n for n in people if not 2 <= len(n.split()) <= 4], "names look like names"
+
+
+def test_details():
+    an = _people("antrim-newtownabbey")
+    assert an["Matthew Magill"]["party"] == "DUP" and an["Matthew Magill"]["area"] == "Airport"
+    lc = _people("lisburn-castlereagh")
+    assert lc["Samantha Burns"]["email"] == "samantha.burns@lisburncastlereagh.gov.uk"  # split over two lines
+    assert "Brian Higginson" in lc  # "(Mayor)" / "(ex officio)" stripped, one entry
+    nmd = _people("newry-mourne-down")
+    assert nmd["Declan McAteer"]["area"] == "Crotlieve"  # "Surname, First"
+
+
+def test_party_names():
+    assert C.party_name("APNI") == "Alliance" and C.party_name("SF") == "Sinn Féin"
+    assert C.party_name("Democratic Unionist Party") == "DUP" and C.party_name("Address") is None

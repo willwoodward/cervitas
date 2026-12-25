@@ -87,10 +87,102 @@ def cmd_reps(args) -> None:
     print(representatives.refresh())
 
 
+def cmd_bins(args) -> None:
+    from . import bins
+
+    if args.postcode:
+        council = args.council
+        if not council:
+            from . import geo
+
+            info = geo.lookup_postcode(args.postcode)
+            council = geo.council_at(info["lat"], info["lng"]) if info and info.get("lat") else None
+        if council not in bins.LOOKUPS:
+            sys.exit(bins.UNSUPPORTED.get(council or "", f"No bin lookup for {council!r}"))
+        for b in bins.lookup(council, args.postcode) or []:
+            day = bins.DAYS[b.weekday] if b.weekday is not None else "?"
+            print(f"{b.name:32} {day}  every {b.every or '?'} week(s)  next listed {b.anchor or '-'}")
+        return
+    if args.coverage:
+        for r in bins.coverage():
+            print(f"{r['council']:28} {r['status']:8} {r['n']}")
+        return
+    print(bins.run(args.budget))
+
+
 def cmd_scheduler(args) -> None:
     from . import scheduler
 
     scheduler.run_forever()
+
+
+def cmd_health(args) -> None:
+    from . import health
+
+    health.run(apply=args.apply)
+
+
+def _changed_sources() -> list[str]:
+    """Sources defined in modules that differ from the last commit (read-only git)."""
+    import subprocess
+
+    from .sources import REGISTRY
+
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain", "--", "cervitas/sources", "cervitas/http.py", "cervitas/items.py"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        print("(not a git checkout: checking every source)")
+        return list(REGISTRY)
+    files = {line[3:].strip() for line in out.splitlines()}
+    if any(f.endswith(("http.py", "items.py", "base.py")) for f in files):
+        return list(REGISTRY)  # shared code changed: every source is affected
+    mods = {f.rsplit("/", 1)[-1].removesuffix(".py") for f in files}
+    return [s.id for s in REGISTRY.values() if s.fetch.__module__.rsplit(".", 1)[-1] in mods]
+
+
+def cmd_check_sources(args) -> None:
+    from . import db, health
+    from .sources import REGISTRY
+
+    ids = args.sources or (_changed_sources() if args.changed else list(REGISTRY))
+    if not ids:
+        print("No source code has changed since the last commit.")
+        return
+    worst = 0
+    for sid in ids:
+        src = REGISTRY[sid]
+        try:
+            n, ok, err = len(list(src.fetch())), True, None
+        except Exception as e:
+            n, ok, err = 0, False, f"{type(e).__name__}: {e}"
+        now = health.Run(db.now_iso(), ok, n, err)
+        st = health.assess(sid, src.name, [now, *health.runs_for(sid)], True)
+        usual = f"usually ~{st.usual:g}" if st.usual is not None else "no history yet"
+        msg = {
+            "ok": "fine",
+            "new": "fine (too new to judge)",
+            "warning": "WARNING: one bad run; an issue opens if the next run is bad too",
+            "failing": "WOULD RAISE AN ISSUE (the last run was bad too)",
+        }[st.state]
+        print(f"{sid:34} {n:5} items ({usual})  {msg}{': ' + st.reason if st.reason else ''}")
+        worst = max(worst, {"ok": 0, "new": 0, "warning": 1, "failing": 2}[st.state])
+    raise SystemExit(worst)
+
+
+def cmd_record(args) -> None:
+    from . import replay
+    from .sources import REGISTRY
+
+    for sid in args.sources or list(REGISTRY):
+        try:
+            print(replay.record(sid))
+        except Exception as e:
+            print({"source": sid, "error": f"{type(e).__name__}: {e}"})
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -141,6 +233,26 @@ def main(argv: list[str] | None = None) -> None:
 
     s = sub.add_parser("reps", help="refresh MPs, MLAs and councillors")
     s.set_defaults(func=cmd_reps)
+
+    s = sub.add_parser("bins", help="sample bin collection days (a small polite slice per run)")
+    s.add_argument("--budget", type=int, default=None, help="lookups this run (default CERVITAS_BIN_BUDGET or 40)")
+    s.add_argument("--postcode", help="look up one postcode and print its pattern")
+    s.add_argument("--council", help="council slug for --postcode (default: from the postcode)")
+    s.add_argument("--coverage", action="store_true", help="show how far the sampling has got")
+    s.set_defaults(func=cmd_bins)
+
+    s = sub.add_parser("health", help="source health: what alerts would be raised (dry run by default)")
+    s.add_argument("--apply", action="store_true", help="really open/comment/close GitHub issues")
+    s.set_defaults(func=cmd_health)
+
+    s = sub.add_parser("check-sources", help="run sources live and say whether they'd raise a health alert")
+    s.add_argument("sources", nargs="*")
+    s.add_argument("--changed", action="store_true", help="only sources whose code changed since the last commit")
+    s.set_defaults(func=cmd_check_sources)
+
+    s = sub.add_parser("record-fixtures", help="save sources' live responses for the offline parser tests")
+    s.add_argument("sources", nargs="*")
+    s.set_defaults(func=cmd_record)
 
     s = sub.add_parser("scheduler", help="run ingest + digests on a schedule (long-running)")
     s.set_defaults(func=cmd_scheduler)

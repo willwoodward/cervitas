@@ -1,12 +1,10 @@
 """Elected representatives: MLAs (NI Assembly AIMS API), MPs (UK Parliament Members API) and
-councillors where a council publishes them in a machine-readable way (Belfast via ModernGov)."""
+councillors from each council's own pages (councillors.py)."""
 
 from __future__ import annotations
 
 import logging
 import re
-
-from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from . import db, http
 
@@ -86,7 +84,7 @@ WESTMINSTER_2024 = [
 
 
 def refresh() -> dict:
-    out = {"mlas": 0, "mps": 0, "councillors": 0}
+    out: dict = {"mlas": 0, "mps": 0, "councillors": 0}
     # MLAs
     try:
         data = http.get_json("http://data.niassembly.gov.uk/members.asmx/GetAllCurrentMembers_JSON")
@@ -139,37 +137,12 @@ def refresh() -> dict:
         db.cache_set("reps:mps", mps)
         out["mps"] = len(mps)
 
-    # Councillors (Belfast: ModernGov member index lists name, DEA and party)
-    try:
-        base = "https://minutes.belfastcity.gov.uk"
-        doc = HTMLParser(http.get(f"{base}/mgMemberIndex.aspx?bcr=1").text)
-        cllrs = []
-        for li in doc.css(".mgThumbsList li"):
-            parts = [p.strip() for p in li.text(separator="|", strip=True).split("|") if p.strip()]
-            if len(parts) < 2:
-                continue
-            name = re.sub(
-                r"^(The )?(Rt Hon )?((Deputy )?Lord Mayor|High Sheriff)?,?\s*(Councillor|Alderman)\s+", "", parts[0]
-            )
-            a = li.css_first("a[href]")
-            img = li.css_first("img")
-            src = img.attributes.get("src") if img else None
-            cllrs.append(
-                _person(
-                    name,
-                    "Councillor",
-                    parts[-1] if len(parts) >= 3 else None,
-                    photo=(base + "/" + src.lstrip("/")) if src else None,
-                    url=(base + "/" + (a.attributes.get("href") or "").lstrip("/")) if a else None,
-                    area=parts[1],
-                )
-                | {"council_slug": "belfast"}
-            )
-        if cllrs:
-            db.cache_set("reps:councillors:belfast", cllrs)
-            out["councillors"] += len(cllrs)
-    except Exception as e:
-        log.warning("Belfast councillors failed: %s", e)
+    # Councillors: every council that publishes them on a page we may read (see councillors.py)
+    from . import councillors
+
+    counts = councillors.refresh(db.cache_set)
+    out["councillors"] = sum(counts.values())
+    out["councillors_by_council"] = counts
     return out
 
 

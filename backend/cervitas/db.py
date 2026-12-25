@@ -67,6 +67,34 @@ CREATE TABLE IF NOT EXISTS sources (
     duration_s REAL
 );
 
+-- One row per source run (the last 40 per source), for source-health alerts.
+CREATE TABLE IF NOT EXISTS source_runs (
+    source_id TEXT NOT NULL,
+    run_at TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    count INTEGER,
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS source_runs_by_source ON source_runs(source_id, run_at);
+
+-- Bin collection sampling (cervitas/bins.py): one row per grid point.
+CREATE TABLE IF NOT EXISTS bin_points (
+    id TEXT PRIMARY KEY,          -- council:level:i:j
+    council TEXT NOT NULL,
+    level INTEGER NOT NULL,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    priority REAL DEFAULT 0,      -- lower first: -1 for boundary points, else km to the nearest town
+    postcode TEXT,
+    status TEXT DEFAULT 'pending', -- pending | done | empty | none | failed | blocked
+    bins TEXT,                    -- JSON list of bins.Bin
+    sig TEXT,
+    error TEXT,
+    checked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS bin_points_by_council ON bin_points(council, status);
+CREATE INDEX IF NOT EXISTS bin_points_by_postcode ON bin_points(postcode);
+
 CREATE TABLE IF NOT EXISTS subscribers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL UNIQUE,

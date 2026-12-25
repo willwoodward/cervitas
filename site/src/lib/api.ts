@@ -5,7 +5,7 @@
  *    search and postcode lookup run in the browser; forms need the live API.
  */
 import booleanPointInPolygon from '@turf/boolean-point-in-polygon'
-import type {
+import type { SourceHealth,
   Area, CouncilDetail, CouncilSummary, Correction, Item, ItemQuery, ItemType, Person, SourceInfo, Stats, Topic,
 } from './types'
 
@@ -162,6 +162,7 @@ export function warmData() {
     getJSON(`${DATA}/${u}`).catch(() => {})
 }
 export const getTopics = () => (LIVE ? live<Topic[]>('/api/topics') : getJSON<Topic[]>(`${DATA}/topics.json`))
+export const getSourceHealth = () => (LIVE ? live<SourceHealth[]>('/api/health') : getJSON<SourceHealth[]>(`${DATA}/health.json`))
 export const getSources = () => (LIVE ? live<SourceInfo[]>('/api/sources') : getJSON<SourceInfo[]>(`${DATA}/sources.json`))
 export const getCorrections = () => (LIVE ? live<Correction[]>('/api/corrections') : getJSON<Correction[]>(`${DATA}/corrections.json`))
 export const getBoundaries = (kind: 'councils' | 'deas' | 'assembly') =>
@@ -189,6 +190,10 @@ const COUNCIL_NAMES: Record<string, string> = {
 }
 /** Each council's own "when is my bin day" page. Bin days are looked up by address on the council's
  *  site (or its app), so we link straight there rather than copy dates that can change. Checked Dec 2026. */
+/** Sampled bin-collection patterns for a council (see backend/cervitas/bins.py and lib/bins.ts). */
+export const getBinDays = (slug: string) =>
+  LIVE ? live<import('./bins').BinData>(`/api/bins/${slug}`) : getJSON<import('./bins').BinData>(`${DATA}/bins/${slug}.json`)
+
 export const BIN_DAY: Record<string, string> = {
   'antrim-newtownabbey': 'https://antrimandnewtownabbey.gov.uk/binchecker/',
   'ards-north-down': 'https://www.ardsandnorthdown.gov.uk/Recycle',
@@ -283,7 +288,7 @@ export const rememberedArea = (): Area | null => {
 
 // ------------------------------------------------------------------ writes (live API only)
 
-export const NO_API_MESSAGE = 'This part of Cervitas isn’t switched on yet. Please email hello@cervitasni.net and we’ll sort it out by hand.'
+export const NO_API_MESSAGE = 'This is a preview of Cervitas, so this form isn’t switched on yet. It will be soon.'
 
 function needLive() { if (!LIVE) throw new ApiError(503, NO_API_MESSAGE) }
 

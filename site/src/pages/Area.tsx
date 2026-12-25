@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/Layout'
-import { Avatar, ErrorBox, ItemRow, RowSkeleton, SectionHead, useAsync, useTitle } from '../components/ui'
+import { ErrorBox, ItemRow, RowSkeleton, SectionHead, useAsync, useTitle } from '../components/ui'
+import { BinDays } from '../components/BinDays'
+import { RepCard } from '../components/RepCard'
 import { LocateButton } from '../components/LocateButton'
-import { BIN_DAY, POSTCODE_RE, listItems, lookupArea, normalisePostcode, rememberArea, rememberedArea } from '../lib/api'
+import { POSTCODE_RE, listItems, lookupArea, normalisePostcode, rememberArea, rememberedArea } from '../lib/api'
 import type { Area as AreaT, Item, ItemType, Person } from '../lib/types'
 
 // The map library is big: load it beside the page, not before it.
@@ -117,7 +119,7 @@ function AreaBody({ a }: { a: AreaT }) {
             <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '20px 32px' }}>
               {[
                 ['Your council', a.council ? <Link to={`/councils/${a.council.slug}`}>{a.council.name}</Link> : '—'],
-                ['Your bin day', a.council && BIN_DAY[a.council.slug] ? <a href={BIN_DAY[a.council.slug]} target="_blank" rel="noopener">Check it with {a.council.name}<span className="sr-only"> (opens the council’s website)</span> ↗</a> : '—'],
+                ['Your bin day', <BinDays area={a} />],
                 ['Your council voting area (DEA)', a.dea?.name || '—'],
                 ['Your ward', a.ward || '—'],
                 ['Your Assembly and Westminster area', a.assembly_constituency && a.constituency && a.assembly_constituency !== a.constituency ? `${a.assembly_constituency} (Assembly), ${a.constituency} (Westminster)` : a.constituency || a.assembly_constituency || '—'],
@@ -144,15 +146,10 @@ function AreaBody({ a }: { a: AreaT }) {
                 <h3 style={{ fontSize: 18 }}>{g.label}</h3>
                 {g.people.length ? (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(236px, 100%), 1fr))', gap: 12 }}>
-                    {g.people.map((r) => (
-                      <a key={r.name} href={r.url || '#'} target="_blank" rel="noopener" className="lift" style={{ display: 'flex', alignItems: 'center', gap: 13, padding: 13, background: '#fff', border: '1px solid #DDE1DC', borderRadius: 20, color: 'var(--ink)', textDecoration: 'none' }}>
-                        <Avatar initials={r.initials} colour={r.party_colour} photo={r.photo_url} />
-                        <span style={{ lineHeight: 1.3, minWidth: 0 }}><strong style={{ display: 'block', fontSize: 18 }}>{r.name}</strong><span className="muted" style={{ fontSize: 16 }}>{r.party}</span></span>
-                      </a>
-                    ))}
+                    {g.people.map((r) => <RepCard key={r.name} r={r} />)}
                   </div>
                 ) : (
-                  <p className="muted">We don’t list these yet for {a.council?.name}. {a.council && <Link to={`/councils/${a.council.slug}`}>See the council page</Link>} for how to find them.</p>
+                  <p className="muted">We can’t list {a.council?.name}’s councillors yet: its website doesn’t allow automated reading. {a.council && <Link to={`/councils/${a.council.slug}`}>The council page</Link>} links to its own list.</p>
                 )}
               </div>
             ))}

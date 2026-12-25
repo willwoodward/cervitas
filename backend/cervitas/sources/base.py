@@ -56,4 +56,7 @@ def run_source(src: Source) -> dict:
                duration_s=excluded.duration_s""",
             (src.id, src.name, src.url, src.kind, db.now_iso(), int(ok), err, count, dur),
         )
+    from ..health import record_run
+
+    record_run(src.id, db.now_iso(), ok, count, err)
     return {"id": src.id, "ok": ok, "count": count, "error": err, "seconds": dur}

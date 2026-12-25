@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/Layout'
 import { TypeIcon, useTitle } from '../components/ui'
 import { LIVE, POSTCODE_RE, lookupArea, normalisePostcode, rememberArea, sendSample, subscribe } from '../lib/api'
@@ -12,6 +12,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export default function Subscribe() {
   useTitle('Get the weekly email')
   const [params] = useSearchParams()
+  const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [pc, setPc] = useState(params.get('postcode') || '')
   const [area, setArea] = useState<Area | null>(null)
@@ -35,7 +36,13 @@ export default function Subscribe() {
       return
     }
     if (step === 3 && !types.size) return setErr('Pick at least one thing to hear about.')
-    if (step === 5 && !EMAIL_RE.test(email)) return setErr('That email address doesn’t look quite right.')
+    if (step === 5 && LIVE && !EMAIL_RE.test(email)) return setErr('That email address doesn’t look quite right.')
+    if (step === 6 && !LIVE) {
+      // Preview: nothing is saved or sent. Show this week's email for their council, as it would arrive.
+      const q = new URLSearchParams({ postcode: area!.postcode, ...(area!.council ? { council: area!.council.slug } : {}) })
+      navigate(`/email?${q}`)
+      return
+    }
     if (step === 6) {
       setBusy(true)
       try {
@@ -53,6 +60,11 @@ export default function Subscribe() {
     <Page>
       <section className="section" style={{ paddingTop: 32, paddingBottom: 120 }}>
         <div className="wrap stack gap-24" style={{ maxWidth: 760 }}>
+          {!LIVE && step <= total && (
+            <div className="demo-banner" role="note">
+              <strong>Preview:</strong> sign-up isn’t open yet. Try the steps to see how it will work. Nothing is saved and no email is sent.
+            </div>
+          )}
           {step <= total && (
             <div className="stack gap-8">
               <p role="status" className="muted" style={{ fontWeight: 600 }}>Step {step} of {total}</p>
@@ -93,14 +105,18 @@ export default function Subscribe() {
           )}
           {step === 5 && (
             <div className="stack gap-16"><h1 className="h1">Where should we send it?</h1>
-              <div className="field"><label htmlFor="em">Your email address</label><input id="em" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next()} /></div>
+              {LIVE ? (
+                <div className="field"><label htmlFor="em">Your email address</label><input id="em" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && next()} /></div>
+              ) : (
+                <div className="field"><label htmlFor="em">Your email address</label><input id="em" className="input" type="email" disabled placeholder="you@example.com" aria-describedby="em-demo" /><p id="em-demo" className="muted small">In the preview you don’t need to type anything here. Press Continue.</p></div>
+              )}
               <p className="muted">We only use it to send you this email. Every one has a link to change or stop it.</p>
             </div>
           )}
           {step === 6 && (
             <div className="stack gap-16"><h1 className="h1">Who is it for?</h1>
-              <div className="row gap-12"><Choice on={plan === 'free'} onClick={() => setPlan('free')} title="Just me" text="Free, always" /><Choice on={plan === 'org'} onClick={() => setPlan('org')} title="An organisation" text="Several areas, saved searches and exports" /></div>
-              {!LIVE && <p className="muted small">Sign-up opens soon. Until then you can <Link to={`/email?postcode=${encodeURIComponent(area?.postcode || '')}`}>see the email for your area</Link>.</p>}
+              <div className="row gap-12"><Choice on={LIVE && plan === 'free'} disabled={!LIVE} onClick={() => setPlan('free')} title="Just me" text="Free, always" /><Choice on={LIVE && plan === 'org'} disabled={!LIVE} onClick={() => setPlan('org')} title="An organisation" text="Several areas, saved searches and exports" /></div>
+              {!LIVE && <p className="muted">Signing up isn’t open yet, but you can see the email you’d get.</p>}
             </div>
           )}
           {step === 7 && (
@@ -113,7 +129,7 @@ export default function Subscribe() {
           {err && <p role="alert" className="err">{err}</p>}
           {step <= total && (
             <div className="row gap-12">
-              <button type="button" className="btn blue" onClick={next} disabled={busy} style={{ minHeight: 58, minWidth: 180, fontSize: 19 }}>{busy ? 'One moment…' : step === total ? 'Sign me up' : 'Continue'}</button>
+              <button type="button" className="btn blue" onClick={next} disabled={busy} style={{ minHeight: 58, minWidth: 180, fontSize: 19 }}>{busy ? 'One moment…' : step === total ? (LIVE ? 'Sign me up' : 'Send me a test email') : 'Continue'}</button>
               {step > 1 && <button type="button" className="btn ghost" onClick={() => setStep(step - 1)} style={{ minHeight: 58 }}>Back</button>}
             </div>
           )}
@@ -123,10 +139,10 @@ export default function Subscribe() {
   )
 }
 
-function Choice({ on, onClick, title, text }: { on: boolean; onClick: () => void; title: string; text: string }) {
+function Choice({ on, onClick, title, text, disabled = false }: { on: boolean; onClick: () => void; title: string; text: string; disabled?: boolean }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} style={{ textAlign: 'left', padding: 22, borderRadius: 20, border: `2px solid ${on ? 'var(--blue)' : 'var(--line-2)'}`, background: on ? 'var(--blue-tint)' : '#fff', cursor: 'pointer', font: '400 18px var(--body)', color: 'var(--ink)', flex: '1 1 240px' }}>
-      <strong style={{ display: 'block', fontSize: 20 }}>{title}</strong>{text}
+    <button type="button" aria-pressed={on} disabled={disabled} aria-disabled={disabled || undefined} onClick={onClick} style={{ textAlign: 'left', padding: 22, borderRadius: 20, border: `2px solid ${on ? 'var(--blue)' : 'var(--line-2)'}`, background: disabled ? '#F1F3F1' : on ? 'var(--blue-tint)' : '#fff', cursor: disabled ? 'not-allowed' : 'pointer', font: '400 18px var(--body)', color: disabled ? 'var(--muted, #6B7280)' : 'var(--ink)', flex: '1 1 240px', opacity: disabled ? 0.75 : 1 }}>
+      <strong style={{ display: 'block', fontSize: 20 }}>{title}{disabled && <span className="soon-tag">Coming soon</span>}</strong>{text}
     </button>
   )
 }
@@ -135,10 +151,13 @@ function Choice({ on, onClick, title, text }: { on: boolean; onClick: () => void
 export function SampleBox({ postcode, defaultEmail = '', types }: { postcode: string; defaultEmail?: string; types?: string[] }) {
   const [email, setEmail] = useState(defaultEmail)
   const [state, setState] = useState<{ busy?: boolean; ok?: string; err?: string }>({})
+  const onEmailPage = useLocation().pathname.startsWith('/email')
   if (!LIVE) return (
     <div className="card stack gap-8" style={{ background: '#FDF0D0', borderColor: '#F3DDA0' }}>
-      <strong>Sending is switched off on this copy of the site</strong>
-      <p className="small">This version runs on GitHub Pages, which can’t send email by itself. Connect the Cervitas API (set <code>VITE_API_URL</code>) or use the “Send a sample email” action in GitHub to try it.</p>
+      <strong>Sending isn’t switched on yet.</strong>
+      {onEmailPage
+        ? <p className="small">This is this week’s email for your council, shown in your browser exactly as it would arrive.</p>
+        : <p className="small"><Link to={`/email?postcode=${encodeURIComponent(postcode)}`}>See this week’s email for {postcode}</Link> in your browser instead.</p>}
     </div>
   )
   return (
