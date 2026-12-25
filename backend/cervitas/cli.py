@@ -182,7 +182,7 @@ def cmd_check_sources(args) -> None:
         }[st.state]
         print(f"{sid:34} {n:5} items ({usual})  {msg}{': ' + st.reason if st.reason else ''}")
         worst = max(worst, {"ok": 0, "new": 0, "warning": 1, "failing": 2}[st.state])
-        if args.strict and (not ok or n == 0):
+        if args.strict and (not ok or (n == 0 and not src.may_be_empty)):
             # A new source has no history, so health calls it "new" and fine; CI wants it to actually work.
             print(f"{'':34}       FAILED: {err or 'found nothing'}")
             worst = max(worst, 2)

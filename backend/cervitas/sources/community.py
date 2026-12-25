@@ -14,6 +14,7 @@ register(
         lambda: [],
         every_hours=10**6,
         group="community",
+        may_be_empty=True,  # only what people submit through the site
         hidden_by_default=True,
     )
 )

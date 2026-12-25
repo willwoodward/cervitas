@@ -29,6 +29,8 @@ class Source:
     # daily run skips it, and source health shows it as unreachable rather than raising alarms.
     # Never try to get round this: it's the site's choice.
     ci_reachable: bool = True
+    # True when finding nothing is normal (e.g. community submissions), so the strict CI check allows it.
+    may_be_empty: bool = False
 
 
 def in_ci() -> bool:
