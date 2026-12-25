@@ -27,7 +27,7 @@ def _load_dotenv() -> None:
 _load_dotenv()
 
 PUBLIC_URL = os.getenv("CERVITAS_PUBLIC_URL", "http://localhost:8000").rstrip("/")
-FRONTEND_URL = os.getenv("CERVITAS_FRONTEND_URL", PUBLIC_URL).rstrip("/")
+FRONTEND_URL = (os.getenv("CERVITAS_FRONTEND_URL") or PUBLIC_URL).rstrip("/")
 ADMIN_TOKEN = os.getenv("CERVITAS_ADMIN_TOKEN", "")
 CORS_ORIGINS = [o.strip() for o in os.getenv("CERVITAS_CORS_ORIGINS", "*").split(",") if o.strip()]
 
@@ -50,7 +50,8 @@ LLM_MODEL = os.getenv("CERVITAS_LLM_MODEL") or ("gpt-6-luna" if LLM_PROVIDER == 
 # Email
 # file (writes .eml + .html to data/outbox) | smtp | resend. "auto" picks resend/smtp when configured.
 EMAIL_BACKEND = os.getenv("CERVITAS_EMAIL_BACKEND", "auto")
-EMAIL_FROM = os.getenv("CERVITAS_EMAIL_FROM", "Cervitas NI <hello@cervitasni.net>")
+# `or`, not a getenv default: GitHub passes an unset variable as an empty string.
+EMAIL_FROM = os.getenv("CERVITAS_EMAIL_FROM") or "Cervitas NI <hello@cervitasni.net>"
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "")

@@ -3,8 +3,8 @@ name: Send a sample email
 # Renders this week's digest for a postcode and sends it, using the RESEND_API_KEY or SMTP_* secrets.
 # Leave the email blank to just build the HTML and download it from the run's artifacts.
 #
-# Privacy: the address is read from the event file and masked, never put in `env:` or in a script,
-# so it doesn't show in the (public) logs. Nothing is saved anywhere.
+# Privacy: the address and the postcode are read from the event file and masked, never put in `env:` or
+# in a script, so they don't show in the (public) logs. Nothing is saved anywhere.
 
 on:
   workflow_dispatch:
@@ -27,6 +27,10 @@ jobs:
         run: |
           addr=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
           if [ -n "$addr" ]; then echo "::add-mask::$addr"; fi
+          # The postcode too, in every spelling it might be printed in (as typed, upper case, with and without the space).
+          pc=$(jq -r '.inputs.postcode // ""' "$GITHUB_EVENT_PATH")
+          up=$(echo "$pc" | tr '[:lower:]' '[:upper:]' | tr -d ' ')
+          for v in "$pc" "$up" "${up:0:${#up}-3} ${up: -3}"; do [ -n "${v// /}" ] && echo "::add-mask::$v"; done
 
       - uses: actions/checkout@v4
       - name: Restore the database from the data branch
@@ -50,9 +54,9 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          POSTCODE: ${{ inputs.postcode }}
         run: |
           addr=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH")
+          POSTCODE=$(jq -r '.inputs.postcode // ""' "$GITHUB_EVENT_PATH")
           if [ -z "$addr" ]; then
             uv run cervitas digest --preview "$POSTCODE"
             exit 0
