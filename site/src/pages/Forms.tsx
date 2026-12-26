@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/Layout'
 import { TypeIcon, useAsync, useTitle } from '../components/ui'
-import { LIVE, NO_API_MESSAGE, confirm, deleteMe, getItem, getPrefs, report, savePrefs, submitEvent, unsubscribe, type Prefs } from '../lib/api'
+import { LIVE, NO_API_MESSAGE, confirm, deleteMe, getItem, getPrefs, RADII, report, savePrefs, submitEvent, unsubscribe, type Prefs } from '../lib/api'
 import { TYPE_META } from '../lib/format'
 import type { ItemType } from '../lib/types'
 
@@ -70,12 +70,21 @@ export function Preferences() {
       <section className="card stack gap-12"><h2 className="h4">What you hear about</h2>
         <div className="row gap-8">{TYPES.map((t) => <button key={t} type="button" className="chip" aria-pressed={prefs.types.includes(t)} onClick={() => toggle(t)} style={{ display: 'flex', alignItems: 'center', gap: 8 }}><TypeIcon kind={t} size={26} />{TYPE_META[t].short}</button>)}</div></section>
       <section className="card stack gap-12"><h2 className="h4">How often</h2>
-        <div className="seg" style={{ alignSelf: 'flex-start' }}>
-          <button type="button" aria-pressed={prefs.frequency === 'weekly'} onClick={() => setPrefs({ ...prefs, frequency: 'weekly' })}>Every week</button>
-          <button type="button" aria-pressed={prefs.frequency === 'monthly'} onClick={() => setPrefs({ ...prefs, frequency: 'monthly' })}>Every month</button>
+        <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+          <button type="button" aria-pressed={prefs.frequency === 'weekly'} onClick={() => setPrefs({ ...prefs, frequency: 'weekly', radius_km: prefs.radius_km < 2 ? 10 : prefs.radius_km })}>Every week</button>
+          <button type="button" aria-pressed={prefs.frequency === 'monthly'} onClick={() => setPrefs({ ...prefs, frequency: 'monthly', radius_km: prefs.radius_km < 2 ? 10 : prefs.radius_km })}>Every month</button>
+          <button type="button" aria-pressed={prefs.frequency === 'daily'} onClick={() => setPrefs({ ...prefs, frequency: 'daily', radius_km: prefs.radius_km > 2 ? 1 : prefs.radius_km })}>Street alerts</button>
+        </div>
+        {prefs.frequency === 'daily' && <p className="muted" style={{ margin: 0 }}>An email only on days something new turns up near you: planning, roadworks and events.</p>}
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label htmlFor="prad">{prefs.frequency === 'daily' ? 'How close to your postcode?' : 'Planning and roadworks within'}</label>
+          <select id="prad" className="select" value={prefs.radius_km} onChange={(e) => setPrefs({ ...prefs, radius_km: +e.target.value })}>
+            {RADII.some(([km]) => km === prefs.radius_km) ? null : <option value={prefs.radius_km}>{prefs.radius_km} km</option>}
+            {RADII.map(([km, label]) => <option key={km} value={km}>{label}</option>)}
+          </select>
         </div></section>
       <div className="row gap-12" style={{ alignItems: 'center' }}>
-        <button type="button" className="btn blue" onClick={async () => { setSaved(''); try { setPrefs(await savePrefs(token, { postcode: prefs.postcode, types: prefs.types, frequency: prefs.frequency, active: true })); setSaved('Saved.') } catch (e: any) { setSaved(e.message) } }}>Save my changes</button>
+        <button type="button" className="btn blue" onClick={async () => { setSaved(''); try { setPrefs(await savePrefs(token, { postcode: prefs.postcode, types: prefs.types, frequency: prefs.frequency, radius_km: prefs.radius_km, active: true })); setSaved('Saved.') } catch (e: any) { setSaved(e.message) } }}>Save my changes</button>
         <span role="status" style={{ fontWeight: 700 }}>{saved}</span>
       </div>
       <section className="card stack gap-12" style={{ borderColor: '#F0C9BC' }}><h2 className="h4">Stop these emails</h2>

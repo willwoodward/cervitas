@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Page } from '../components/Layout'
 import { TypeIcon, useTitle } from '../components/ui'
-import { LIVE, POSTCODE_RE, lookupArea, normalisePostcode, rememberArea, sendSample, subscribe } from '../lib/api'
+import { LIVE, POSTCODE_RE, lookupArea, normalisePostcode, rememberArea, sendSample, subscribe, RADII } from '../lib/api'
 import { TYPE_META } from '../lib/format'
 import type { Area, ItemType } from '../lib/types'
 
 const TYPES: ItemType[] = ['consultation', 'planning', 'roadworks', 'council_meeting', 'event', 'funding']
-const RADII: [number, string][] = [[0.5, 'Your street (500 m)'], [1, 'Your neighbourhood (1 km)'], [2, 'About 2 km'], [5, 'Your town (5 km)'], [10, 'Your wider area (10 km)']]
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function Subscribe() {

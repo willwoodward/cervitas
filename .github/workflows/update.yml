@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write # push the database to the `data` branch
+  issues: write # source health: open an issue when a source fails twice in a row, close it when it recovers
   pages: write
   id-token: write
 
@@ -95,13 +96,15 @@ jobs:
           CERVITAS_BIN_BUDGET: 150
         run: uv run cervitas bins
 
-      # Dry run: prints which GitHub issues it WOULD open/comment/close (2 bad runs in a row, one issue per
-      # source). To turn real issues on later: add `issues: write` to permissions, pass
-      # GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} in env and add --apply.
-      - name: Source health (dry run)
+      # One issue per source after 2 bad runs in a row (label `source-health`); a comment while it stays
+      # broken, closed when it recovers. Only on runs that fetched: a code push reuses the last results.
+      - name: Source health
+        if: steps.restore.outputs.fresh == 'true' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.ingest)
         working-directory: backend
         continue-on-error: true
-        run: uv run cervitas health
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uv run cervitas health --apply
 
       - name: Export static data
         working-directory: backend

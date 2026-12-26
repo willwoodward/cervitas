@@ -24,6 +24,7 @@ import re
 import statistics
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from itertools import pairwise
@@ -386,6 +387,27 @@ def nearest_postcode(lat: float, lng: float) -> str | None:
     return res[0]["postcode"] if res else None
 
 
+def nearest_postcodes(points: list[dict]) -> dict[int, str]:
+    """Nearest postcode for many grid points at once: postcodes.io takes up to 100 per request, so a whole
+    day's slice is one or two requests instead of one each (which would queue the parallel lookups)."""
+    out: dict[int, str] = {}
+    for i in range(0, len(points), 100):
+        chunk = points[i : i + 100]
+        body = {
+            "geolocations": [{"longitude": p["lng"], "latitude": p["lat"], "radius": 1000, "limit": 1} for p in chunk]
+        }
+        try:
+            res = http.request("POST", "https://api.postcodes.io/postcodes", json=body).json().get("result") or []
+        except Exception as e:  # fall back to one at a time in sample_one
+            log.warning("bulk postcode lookup failed: %s", e)
+            continue
+        for p, r in zip(chunk, res, strict=False):
+            found = (r or {}).get("result") or []
+            if found:
+                out[p["id"]] = found[0]["postcode"]
+    return out
+
+
 def _densify(row: dict, sig: str) -> int:
     """Add a point between this one and any nearby sampled neighbour on a different round."""
     dlat, dlng = spacing(row["level"])
@@ -418,11 +440,11 @@ def _densify(row: dict, sig: str) -> int:
     return added
 
 
-def sample_one(row: dict) -> str:
-    """Look up one grid point. Returns its new status."""
+def sample_one(row: dict, pc_hint: str | None = None) -> str:
+    """Look up one grid point. Returns its new status. `pc_hint`: its nearest postcode, if already known."""
     status, pc, bins, err = "none", row.get("postcode"), None, None
     try:
-        pc = pc or nearest_postcode(row["lat"], row["lng"])
+        pc = pc or pc_hint or nearest_postcode(row["lat"], row["lng"])
         if pc:
             same = db.query("SELECT bins, sig FROM bin_points WHERE postcode=? AND status='done' LIMIT 1", (pc,))
             if same and not row.get("postcode"):
@@ -469,7 +491,20 @@ def run(budget: int | None = None) -> dict:
         for k in list(by):
             if by[k] and len(order) < budget:
                 order.append(by[k].pop(0))
-    counts = Counter(sample_one(r) for r in order)
+    # Councils run side by side, each working through its own list one lookup at a time: every council's
+    # site sees exactly the traffic it did before (2 s apart at least), the run just doesn't wait in line.
+    hints = nearest_postcodes([r for r in order if not r.get("postcode")])
+    lists: dict[str, list[dict]] = {}
+    for r in order:
+        lists.setdefault(r["council"], []).append(r)
+
+    def council_slice(rs: list[dict]) -> Counter:
+        return Counter(sample_one(r, hints.get(r["id"])) for r in rs)
+
+    counts: Counter = Counter()
+    with ThreadPoolExecutor(max_workers=max(1, len(lists))) as ex:
+        for c in ex.map(council_slice, lists.values()):
+            counts += c
     left = db.query("SELECT COUNT(*) n FROM bin_points WHERE status='pending'")[0]["n"]
     return {"seeded": seeded, "looked_up": len(order), **counts, "pending": left}
 

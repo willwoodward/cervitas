@@ -211,7 +211,7 @@ def export() -> list[dict]:
 
 
 class GitHub:
-    """Minimal issues client. Only used by `cervitas health --apply`, which the workflow doesn't pass."""
+    """Minimal issues client, for `cervitas health --apply` (the daily workflow, on runs that fetched)."""
 
     def __init__(self, token: str, repo: str) -> None:
         import httpx

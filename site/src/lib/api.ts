@@ -298,6 +298,8 @@ export async function subscribe(body: {
 
 export async function confirm(token: string) { needLive(); return live<{ ok: boolean }>(`/api/confirm${qs({ token })}`) }
 
+/** How far from your postcode emails look (street alerts: how close something must be). */
+export const RADII: [number, string][] = [[0.5, 'Your street (500 m)'], [1, 'Your neighbourhood (1 km)'], [2, 'About 2 km'], [5, 'Your town (5 km)'], [10, 'Your wider area (10 km)']]
 export interface Prefs { email: string; postcode: string; types: string[]; topics: string[]; frequency: 'weekly' | 'monthly' | 'daily'; radius_km: number; plan: string; active: boolean; council: string | null }
 export async function getPrefs(token: string) { needLive(); return live<Prefs>(`/api/preferences${qs({ token })}`) }
 export async function savePrefs(token: string, p: Partial<Prefs>) {
