@@ -140,7 +140,7 @@ def refresh() -> dict:
     # Councillors: every council that publishes them on a page we may read (see councillors.py)
     from . import councillors
 
-    counts = councillors.refresh(db.cache_set)
+    counts = councillors.refresh(db.cache_set, db.cache_get)
     out["councillors"] = sum(counts.values())
     out["councillors_by_council"] = counts
     return out

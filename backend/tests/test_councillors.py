@@ -61,6 +61,7 @@ def test_party_names():
 
 # slug: share of councillors who should get a photo (those whose list shows photos)
 PHOTOS = {
+    "antrim-newtownabbey": 0.95,  # photos are CSS backgrounds, some with brackets in the file name
     "armagh-banbridge-craigavon": 0.95,
     "ards-north-down": 0.85,  # a few have no photo on the council's page
     "causeway-coast-glens": 0.95,
@@ -98,3 +99,20 @@ def test_photos_matched(slug):
         named = [n for n, s in surname.items() if len(s) > 3 and s in words]
         assert not named or name in named, (name, url)
     assert all(u.startswith("https://") for u in got.values())
+
+
+def test_refresh_falls_back_on_seed(monkeypatch):
+    """A council we can't reach, with no list stored yet, starts from its committed seed copy."""
+
+    def down(slug):
+        raise TimeoutError
+
+    monkeypatch.setattr(C, "SOURCES", {"derry-strabane": down, "fermanagh-omagh": down})
+    store: dict = {}
+    counts = C.refresh(store.__setitem__, store.get)
+    assert counts == {"derry-strabane": 40}  # fermanagh-omagh has no seed
+    assert all(p["council_slug"] == "derry-strabane" for p in store["reps:councillors:derry-strabane"])
+    # A list already stored is kept, not replaced by the seed.
+    store["reps:councillors:derry-strabane"] = ["kept"]
+    assert C.refresh(store.__setitem__, store.get) == {}
+    assert store["reps:councillors:derry-strabane"] == ["kept"]

@@ -6,15 +6,19 @@ and email lines. One line-based parser, given the council's DEA names, reads the
 need a tweak (names written "Surname, First", or the DEA on a "District: X" line).
 
 Belfast and Derry & Strabane use ModernGov, read by `_moderngov`.
+Derry & Strabane's site times out from GitHub's servers, so the scheduled update falls back on a copy of its
+list in seeds/ (refresh it from a home connection: see `seed_path`).
 Not covered: Mid Ulster (its councillor system's robots.txt disallows everything), and anything a site
 blocks (we never work around a block).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import unquote, urljoin
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
@@ -127,7 +131,7 @@ def parse_lines(lines: list[str], deas: list[str], *, surname_first: bool = Fals
             name, skip = _clean_name(lines[i + 1]), True  # title and name on separate lines (ABC)
         elif m and len(line) < 70 and not line.lower().startswith(("councillor search", "councillors ")):
             name = _clean_name(m.group(2))
-            if name.lower().startswith(("search", "information", "allowances", "attendance")):
+            if name.lower().startswith(("search", "information", "allowances", "attendance", "code of conduct")):
                 name = None
         elif surname_first and i + 1 < len(lines) and lines[i + 1].lower().startswith("party"):
             sm = re.match(r"^([^,]{2,30}),\s*(.{2,40})$", line)
@@ -216,6 +220,10 @@ _NOT_A_PHOTO = re.compile(
 )
 
 
+# Some councils (Antrim and Newtownabbey) show each photo as a CSS background, not an <img>.
+_BG_URL = re.compile(r"""background(?:-image)?\s*:[^;]*?url\(\s*(?:'([^']+)'|"([^"]+)"|([^'")\s]+))\s*\)""", re.I)
+
+
 def photos_for(html: str, base: str, names: list[str]) -> dict[str, str]:
     """Match the photos on a councillor listing to the people on it. For each person, in order of trust:
     the photo's alt text names them; its file name contains their name; or it's the last photo before
@@ -235,9 +243,14 @@ def photos_for(html: str, base: str, names: list[str]) -> dict[str, str]:
     used: set[str] = set()
     seq: list[tuple[str, str, str]] = []  # (kind, value, alt) in page order: ("img", url, alt) / ("text", text, "")
     for node in root.traverse(include_text=True):
-        if node.tag == "img":
+        bg = _BG_URL.search(node.attributes.get("style") or "") if node.tag not in ("img", "-text") else None
+        if node.tag == "img" or bg:
             a = node.attributes
-            src = a.get("data-fallback-src") or a.get("src") or a.get("data-src") or ""
+            src = (
+                (bg.group(1) or bg.group(2) or bg.group(3))
+                if bg
+                else a.get("data-fallback-src") or a.get("src") or a.get("data-src") or ""
+            )
             if not src or src.startswith("data:") or _NOT_A_PHOTO.search(src):
                 continue
             url = urljoin(base, src.replace(" ", "%20"))
@@ -392,18 +405,35 @@ SOURCES: dict[str, Callable[[str], list[dict]]] = {
 }
 
 
-def refresh(db_set: Callable[[str, object], None]) -> dict[str, int]:
-    """Fetch every council's councillors. A council that fails keeps its previous list."""
+SEEDS = Path(__file__).parent / "seeds"
+
+
+def seed_path(slug: str) -> Path:
+    """A committed copy of a council's list, for councils the scheduled update can't reach. To refresh it,
+    run `cervitas reps` from a home connection, then copy `reps:councillors:<slug>` from the cache here."""
+    return SEEDS / f"councillors-{slug}.json"
+
+
+def refresh(db_set: Callable[[str, object], None], db_get: Callable[[str], object] | None = None) -> dict[str, int]:
+    """Fetch every council's councillors. A council that fails keeps its previous list; with no previous
+    list, it starts from its seed copy, where there is one."""
     counts: dict[str, int] = {}
     for slug, fetch in SOURCES.items():
+        key = f"reps:councillors:{slug}"
         try:
             people = fetch(slug)
         except Exception as e:
             log.warning("councillors for %s failed: %s", slug, e)
-            continue
+            people = []
         if len(people) >= 10:  # a real council has 40-60; fewer means the page changed
-            db_set(f"reps:councillors:{slug}", people)
+            db_set(key, people)
             counts[slug] = len(people)
-        else:
-            log.warning("councillors for %s: only %d found, keeping the old list", slug, len(people))
+            continue
+        log.warning("councillors for %s: only %d found, keeping the old list", slug, len(people))
+        seed = seed_path(slug)
+        if db_get is not None and not db_get(key) and seed.exists():
+            people = json.loads(seed.read_text(encoding="utf-8"))
+            db_set(key, people)
+            counts[slug] = len(people)
+            log.info("councillors for %s: no list yet, using the seed copy (%d)", slug, len(people))
     return counts
